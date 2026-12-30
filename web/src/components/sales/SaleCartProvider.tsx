@@ -22,6 +22,8 @@ import Close from '@mui/icons-material/Close';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import Add from '@mui/icons-material/Add';
+import { VisualTarget } from '../shared/VisualTarget';
+import { stockTargetKey, stockTargetOptions } from '../../utils/targetGeometry';
 import SearchSelect from '../shared/SearchSelect';
 import { watchInventory, InventoryView } from '../../services/tankService';
 import { fishService } from '../../services/fishService';
@@ -212,6 +214,7 @@ export function SaleCartProvider({
   const [busy, setBusy] = useState(false),
     [drawer, setDrawer] = useState(false),
     [active, setActive] = useState(draft.lines.length > 0 || !!draft.pending);
+  const [targetKey, setTargetKey] = useState('');
   const [entry, setEntry] = useState<{
     stockId: string;
     lineId?: string;
@@ -401,6 +404,12 @@ export function SaleCartProvider({
         .filter(Boolean)
         .join(' · '),
     }));
+  const eligibleStocks = stocks.filter((s) => options.some((o) => o.id === s.id));
+  const targetOptions = stockTargetOptions(eligibleStocks, tanks);
+  const activeTarget = targetOptions.some((o) => o.id === targetKey) ? targetKey : '';
+  const filteredOptions = !legacyCart && activeTarget
+    ? options.filter((o) => eligibleStocks.some((s) => s.id === o.id && stockTargetKey(s, tanks) === activeTarget))
+    : options;
   const entryProblem = editing && inventory && lineProblem(editing, [editing], stocks, tanks);
   const entryInvalid = entryProblem && entryProblem !== 'Sepetteki toplam adet ve hediye mevcut stoku aşıyor.';
   const context = useMemo(
@@ -477,10 +486,16 @@ export function SaleCartProvider({
                   </Alert>
                 )}
                 {!inventory && !inventoryError && <LinearProgress />}
+                {!legacyCart && !locked && inventory && !inventoryError && (
+                  <>
+                    <VisualTarget tanks={tanks} options={targetOptions} value={activeTarget} onChange={setTargetKey} selectionLabel="2D plandan stok seç" occupancy={inventory.stocks} initiallyOpen={false} stepByStep />
+                    {activeTarget && <Button onClick={() => setTargetKey('')}>Tüm tankları göster</Button>}
+                  </>
+                )}
                 {!draft.pending && (
                   <SearchSelect
                     label="Tank / balık ara"
-                    options={options}
+                    options={filteredOptions}
                     value=""
                     onChange={(id) => {
                       if (id) openEntry(id, legacyCart);

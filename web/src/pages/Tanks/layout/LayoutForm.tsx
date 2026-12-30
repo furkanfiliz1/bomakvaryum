@@ -5,6 +5,7 @@ import { Dialog, DialogActions, DialogContent, DialogTitle, Button, Alert } from
 import type { Plan, Zone, Point } from '../../../types/layout';
 import {
   rectangle,
+  resizeOutline,
   areas,
   edge,
   extent,
@@ -165,10 +166,7 @@ export function LayoutForm({
       let select = id;
       if (kind === 'room' || kind === 'floor') {
         const outline = area
-          ? area.outline.map((pt) => ({
-              x: size.x + ((pt.x - size.x) * w) / size.w,
-              z: size.z + ((pt.z - size.z) * d) / size.d,
-            }))
+          ? resizeOutline(area.outline, w, d)
           : rectangle(w, d);
         if (kind === 'floor') {
           if (edit) {

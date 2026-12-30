@@ -1,6 +1,7 @@
 import { useState, FormEvent } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton } from '@mui/material';
 import { Add, DeleteOutline, ExpandMore, ExpandLess } from '@mui/icons-material';
+import { VisualTarget } from '../../../components/shared/VisualTarget';
 import SearchSelect from '../../../components/shared/SearchSelect';
 import { calendarDay } from '../../../utils/reportPeriod';
 import { validDay } from '../../../utils/breeding';
@@ -364,6 +365,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
               share={(section?.share || 10000) / 10000}
             />
           </div>
+          {!busy && <VisualTarget tanks={tanks} options={options} value={targetKey} onChange={setTargetKey} occupancy={[...stocks, ...occupancy]} initiallyOpen={false} stepByStep />}
           <div className="aq-entry-groups">
             {rows.map((r, i) => {
               const isOpen = expanded === r.id;

@@ -498,3 +498,9 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Koloniden çift ayırırken önden hedef seçiminde stoklu, yavrulu ve çiftli bölümler dolu görünür. Aktif çift bulunan bölüm seçilemez. Kullanıcıya aynı kontrol listeden hedef seçerken de uygulanır.
 
 - Yavru al formunda fayans hedefi 2D plan → set → önden akvaryum/bölüm üzerinden seçilebilir. Liste seçimi ve yumurtaları çiftin kendi akvaryumunda bırakma seçeneği de kullanılabilir.
+
+## 30 Aralık · Issue #2 ve #3
+- Alış, satış sepeti/düzenleme, stok giriş/dağıtım, çift ve yavru formlarında ortak 2D hedef seçici bağlıdır. Mevcut aramalı liste, uygunluk kısıtları ve işlem servisleri korunur; satışta bölüm seçimi stok gruplarını filtreler, kendiliğinden grup seçmez.
+- Webde mevcut MUI Dialog, SearchSelect ve VisualTarget; mobilde mevcut V2 Dialog, Choice, Btn/Card ve VisualTargetPicker referans alındı. Ayrı bir form/filtre sistemi eklenmedi. Web planı yalnız seçici açıldığında yüklenir; Expo mevcut envanter verisini kullanır.
+- Mobil taslak düzenleyici: mevcut kat/oda/kapı/set ve tank ölçüleri, kat/raf kopyalama, kat/oda köşesi ekleme/kaldırma, otomatik/manuel raf yükseklikleri, kayıtlı tankı yeniden yerleştirme. Web ve mobil düzensiz alan geometrisini aynı matematikle ölçekler; tank kimliği/kodu ve yayın sürümü korunur. Gelişmiş grafik düzenleme (sürükle, içe/dışa aktarım) ve fiziksel cihaz kabulü ayrı değerlendirilmelidir.
+- Canlı veri işlemi yok. PR #51 üzerinden CI doğrulaması ve test Pages teslimi izlenir. Manuel kabul bekleniyor.

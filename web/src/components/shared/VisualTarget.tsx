@@ -15,6 +15,7 @@ export function VisualTarget({
   initiallyOpen = true,
   occupancy,
   stepByStep = false,
+  selectionLabel = '2D plandan hedef seç',
 }: {
   tanks: Tank[];
   options: { id: string; name: string }[];
@@ -24,6 +25,7 @@ export function VisualTarget({
   initiallyOpen?: boolean;
   occupancy?: TankStock[];
   stepByStep?: boolean;
+  selectionLabel?: string;
 }) {
   const [plan, setPlan] = useState<Plan>();
   const [failed, setFailed] = useState(false);
@@ -32,6 +34,7 @@ export function VisualTarget({
   const [roomId, setRoom] = useState('');
   const [rackId, setRack] = useState('');
   useEffect(() => {
+    if (!open || plan || failed) return;
     let alive = true;
     getLayout()
       .then((p) => {
@@ -46,7 +49,7 @@ export function VisualTarget({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [open, plan, failed]);
   const sourceTank = plan?.tanks.find((t) => t.id === destination(source || value).tankId);
   const sourceRack = plan?.racks.find((r) => r.id === sourceTank?.rackId);
   const sourceRoom = plan?.rooms.find((r) => r.id === sourceRack?.roomId);
@@ -58,13 +61,14 @@ export function VisualTarget({
   const front = plan && rack ? targetFront(plan, rack, tanks, options, occupancy) : undefined;
   const selected = options.find((o) => o.id === value);
   function choose(id: string) {
+    if (!options.some((option) => option.id === id)) return;
     onChange(id);
     setOpen(false);
   }
   return (
     <Box sx={{ display: 'grid', gap: 1, my: 1 }}>
       <Button type="button" variant="outlined" onClick={() => setOpen(!open)}>
-        {open ? 'Planı kapat' : '2D plandan hedef seç'}
+        {open ? 'Planı kapat' : selectionLabel}
         {selected ? ' · ' + selected.name : ''}
       </Button>
       {open &&

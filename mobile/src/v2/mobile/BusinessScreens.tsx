@@ -1,3 +1,4 @@
+import { stockTargetKey, stockTargetOptions } from '../utils/targetGeometry';
 import { VisualTarget } from './VisualTarget';
 import { confirmAction } from './confirm';
 import { Intake, FryHistory } from './FryExtras';
@@ -653,6 +654,7 @@ export function PairForm({ onClose }: { onClose: () => void }) {
   }
   return (
     <Dialog title="Damızlık çift ekle" onClose={onClose} busy={busy}>
+      {!busy && <VisualTarget options={tanks} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
       <Choice
         label="Boş tank / bölüm"
         options={tanks}
@@ -1356,6 +1358,7 @@ export function SaleEdit({
 }) {
   const d = useDataV2();
   const [customer, setCustomer] = useState(sale.customerId);
+  const [stockTarget, setStockTarget] = useState('');
   const [date, setDate] = useState(calendarDay(sale.date));
   const [discount, setDiscount] = useState(String(sale.discount || 0));
   const [notes, setNotes] = useState(sale.notes || '');
@@ -1370,6 +1373,9 @@ export function SaleEdit({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
+  const eligibleStocks = d.current.stocks.filter(s => cartStockAvailable(s, d.current.tanks) && s.purpose !== 'breeding' && !items.some(i => i.stockId === s.id));
+  const stockOptions = stockTargetOptions(eligibleStocks, d.current.tanks);
+  const activeTarget = stockOptions.some(o => o.id === stockTarget) ? stockTarget : '';
   async function save(remove = false) {
     if (lock.current) return;
     lock.current = true;
@@ -1429,16 +1435,14 @@ export function SaleEdit({
       />
       <Field label="Satış tarihi" value={date} onChangeText={setDate} />
       {d.ready && !items.some(i => i.legacyStock) && (
+        <>
+        <VisualTarget options={stockOptions} value={activeTarget} onChange={setStockTarget} selectionLabel="2D plandan stok seç" initiallyOpen={false} stepByStep />
+        {!!activeTarget && <Btn label="Tüm tankları göster" alt onPress={() => setStockTarget('')} />}
         <Choice
           label="Stoktan kalem ekle"
           value=""
-          options={d.current.stocks
-            .filter(
-              s =>
-                cartStockAvailable(s, d.current.tanks) &&
-                s.purpose !== 'breeding' &&
-                !items.some(i => i.stockId === s.id),
-            )
+          options={eligibleStocks
+            .filter(s => !activeTarget || stockTargetKey(s, d.current.tanks) === activeTarget)
             .map(s => ({
               id: s.id!,
               name: [
@@ -1482,6 +1486,7 @@ export function SaleEdit({
             }
           }}
         />
+        </>
       )}
       {items.map((i, index) => (
         <Card key={index}>
@@ -1769,6 +1774,7 @@ export function PairManage({
           {action === 'edit' && (
             <>
               <Field label="Çift kodu" value={code} onChangeText={setCode} />
+              {!busy && <VisualTarget options={options} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
               <Choice
                 label="Tank"
                 value={target}
@@ -1812,6 +1818,7 @@ export function PairManage({
                     options={fish}
                     onChange={setReplacement}
                   />
+                  {!busy && <VisualTarget options={options} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
                   <Choice
                     label="Tank"
                     value={target}

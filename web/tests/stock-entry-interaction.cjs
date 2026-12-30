@@ -53,6 +53,7 @@ test('multi-entry form preserves separate group fields when collapsing cards and
       };
     if (name === '@mui/icons-material')
       return { Add: () => null, DeleteOutline: () => null, ExpandMore: () => null, ExpandLess: () => null };
+    if (name.endsWith('/VisualTarget')) return { VisualTarget: ({ options, onChange }) => h('div', null, ...options.map(o => h('button', { key: o.id, onClick: () => onChange(o.id) }, 'Plan: ' + o.name))) };
     if (name.endsWith('/SearchSelect')) return { default: search };
     if (name === './TankRiskPanel') return { TankRiskPanel: () => null };
     if (name.endsWith('/layoutService')) return { newId: () => 'id-' + ++counter };
@@ -181,7 +182,8 @@ test('multi-entry form preserves separate group fields when collapsing cards and
         .getAttribute('aria-pressed'),
       'true',
     );
-    fireEvent.change(copyUi.getByLabelText('Hedef akvaryum'), { target: { value: 't2|main' } });
+    fireEvent.click(copyUi.getByRole('button', { name: 'Plan: O2' }));
+    assert.equal(copyUi.getByLabelText('Hedef akvaryum').value, 't2|main');
     fireEvent.click(copyUi.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => assert.equal(done.length, 4));
     const copied = submitted[4][0][0].input;

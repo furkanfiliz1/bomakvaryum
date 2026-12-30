@@ -1,3 +1,4 @@
+import { VisualTarget } from './VisualTarget';
 import { confirmAction } from './confirm';
 import React, { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -334,6 +335,7 @@ export function PurchaseForm({ onClose }: { onClose: () => void }) {
           .map((f) => ({ id: f.id!, name: f.name }))}
         onChange={setFish}
       />
+      {!busy && <VisualTarget options={targets} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
       <Choice
         label="Hedef tank / bölüm"
         value={target}

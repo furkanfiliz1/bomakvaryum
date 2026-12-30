@@ -55,6 +55,7 @@ test('global cart survives route changes and reload, edits per-tank lines, and r
     },
   }).outputText;
   const req = (name) => {
+    if (name === '../shared/VisualTarget') return { VisualTarget: ({ options, onChange }) => h('div', null, ...options.map(o => h('button', { key: o.id, onClick: () => onChange(o.id) }, 'Plan: ' + o.name))) };
     if (name === '../shared/SearchSelect')
       return {
         __esModule: true,
@@ -136,6 +137,11 @@ test('global cart survives route changes and reload, edits per-tank lines, and r
     const drawer = within(await screen.findByRole('dialog', { name: 'Satış sepeti' }));
     assert.ok(drawer.getByText('FF69'));
     assert.ok(drawer.getByText('FF72'));
+    fireEvent.click(drawer.getByRole('button', { name: 'Plan: FF69' }));
+    assert.ok(drawer.getByLabelText('Tank / balık ara').querySelector('option[value="s1"]'));
+    assert.equal(drawer.getByLabelText('Tank / balık ara').querySelector('option[value="s2"]'), null);
+    fireEvent.click(drawer.getByRole('button', { name: 'Tüm tankları göster' }));
+    assert.ok(drawer.getByLabelText('Tank / balık ara').querySelector('option[value="s2"]'));
     await waitFor(() => assert.equal(drawer.getByLabelText('Müşteri').disabled, false));
     fireEvent.change(drawer.getByLabelText('Müşteri'), { target: { value: 'c' } });
     fireEvent.click(drawer.getByRole('button', { name: 'FF72 kalemini düzenle' }));

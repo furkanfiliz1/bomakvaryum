@@ -42,7 +42,7 @@ const views = [
 ] as const;
 
 export default function PlacementScreen() {
-  const { data, dataError, refresh } = usePilot();
+  const { data, dataError } = usePilot();
   const router = useRouter();
   const focused = useIsFocused();
   const [detailOpen, setDetailOpen] = useState(false);
@@ -319,12 +319,13 @@ export default function PlacementScreen() {
               if (
                 stock.some(item => item.unknown) ||
                 data.batches.some(
-                  item => item.tankId === id && item.stage === 'eggs',
+                  item => item.tankId === id && item.stage !== 'closed' && (item.stage === 'eggs' || item.countKind === 'unknown'),
                 )
               )
                 return 'warning';
               return stock.some(item => item.quantity > 0) ||
-                data.pairs.some(item => item.isActive && item.tankId === id)
+                data.pairs.some(item => item.isActive && item.tankId === id) ||
+                data.batches.some(item => item.tankId === id && item.stage !== 'closed' && (item.quantity || 0) > 0)
                 ? 'active'
                 : 'empty';
             }}
