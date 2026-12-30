@@ -17,6 +17,7 @@ type TargetProps = {
   source?: string;
   initiallyOpen?: boolean;
   stepByStep?: boolean;
+  selectionLabel?: string;
 };
 
 export function VisualTarget(props: TargetProps) {
@@ -45,6 +46,7 @@ export function VisualTargetPicker({
   tanks,
   stepByStep = false,
   occupancy = [],
+  selectionLabel = '2D plandan hedef seç',
 }: TargetProps & { plan?: Plan; tanks: Tank[]; occupancy?: TankStock[] }) {
   const [open, setOpen] = useState(initiallyOpen);
   const [floorId, setFloor] = useState('');
@@ -78,7 +80,7 @@ export function VisualTargetPicker({
       <Btn
         alt
         label={
-          (open ? 'Planı kapat' : '2D plandan hedef seç') +
+          (open ? 'Planı kapat' : selectionLabel) +
           (selected ? ' · ' + selected.name : '')
         }
         onPress={() => setOpen(!open)}

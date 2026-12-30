@@ -1,5 +1,6 @@
 import { LegacyStocksPanel } from './LegacyStocksPanel';
 import { useSaleCart } from '../../components/sales/SaleCartProvider';
+import { VisualTarget } from '../../components/shared/VisualTarget';
 import SearchSelect from '../../components/shared/SearchSelect';
 import { StockDialog, FishTask } from './layout/StockDialog';
 import { breedingService } from '../../services/breedingService';
@@ -755,6 +756,7 @@ const TankStocksPage = () => {
         <Dialog className="bom-editor" open={openAddDialog} onClose={handleCloseAddDialog} maxWidth="sm" fullWidth>
           <DialogTitle>Yeni stok / üretim girişi</DialogTitle>
           <DialogContent sx={{ pt: 2 }}>
+            {openAddDialog && <VisualTarget tanks={tanks} options={locations(tanks)} value={entryTarget} onChange={setEntryTarget} occupancy={[...tankStocks, ...pairOccupancy(pairs), ...fryOccupancy(batches)]} initiallyOpen={false} stepByStep />}
             <SearchSelect
               label="Tank ve bölüm"
               options={locations(tanks)}

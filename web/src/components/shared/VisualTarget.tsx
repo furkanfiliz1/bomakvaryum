@@ -15,6 +15,7 @@ export function VisualTarget({
   initiallyOpen = true,
   occupancy,
   stepByStep = false,
+  selectionLabel = '2D plandan hedef seç',
 }: {
   tanks: Tank[];
   options: { id: string; name: string }[];
@@ -24,6 +25,7 @@ export function VisualTarget({
   initiallyOpen?: boolean;
   occupancy?: TankStock[];
   stepByStep?: boolean;
+  selectionLabel?: string;
 }) {
   const [plan, setPlan] = useState<Plan>();
   const [failed, setFailed] = useState(false);
@@ -66,7 +68,7 @@ export function VisualTarget({
   return (
     <Box sx={{ display: 'grid', gap: 1, my: 1 }}>
       <Button type="button" variant="outlined" onClick={() => setOpen(!open)}>
-        {open ? 'Planı kapat' : '2D plandan hedef seç'}
+        {open ? 'Planı kapat' : selectionLabel}
         {selected ? ' · ' + selected.name : ''}
       </Button>
       {open &&

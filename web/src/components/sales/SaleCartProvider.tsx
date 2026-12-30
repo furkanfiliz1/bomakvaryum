@@ -488,7 +488,7 @@ export function SaleCartProvider({
                 {!inventory && !inventoryError && <LinearProgress />}
                 {!legacyCart && !locked && inventory && !inventoryError && (
                   <>
-                    <VisualTarget tanks={tanks} options={targetOptions} value={activeTarget} onChange={setTargetKey} occupancy={inventory.stocks} initiallyOpen={false} stepByStep />
+                    <VisualTarget tanks={tanks} options={targetOptions} value={activeTarget} onChange={setTargetKey} selectionLabel="2D plandan stok seç" occupancy={inventory.stocks} initiallyOpen={false} stepByStep />
                     {activeTarget && <Button onClick={() => setTargetKey('')}>Tüm tankları göster</Button>}
                   </>
                 )}

@@ -39,7 +39,7 @@ import { supplierService } from '../../services/supplierService';
 import { Purchase, PurchaseItem } from '../../types/purchase';
 import { PurchasePayment } from '../../types/purchasePayment';
 import { Fish, FishCategory } from '../../types/fish';
-import { Tank } from '../../types/tank';
+import { Tank, TankStock } from '../../types/tank';
 import { Supplier } from '../../types/supplier';
 import { Timestamp } from 'firebase/firestore';
 import {
@@ -66,6 +66,7 @@ const PurchasesPage = () => {
 
   console.log('suppliers', suppliers);
   const [tanks, setTanks] = useState<Tank[]>([]);
+  const [occupancy, setOccupancy] = useState<TankStock[]>();
   const [filteredFishes, setFilteredFishes] = useState<Fish[]>([]);
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
@@ -435,10 +436,13 @@ const PurchasesPage = () => {
     }
   };
 
-  const loadTanks = async () => {
+  const loadTanks = async (withStock = false) => {
     try {
-      const data = await tankService.getAllTanks();
-      setTanks(data);
+      if (withStock) {
+        const data = await tankService.getInventoryView();
+        setTanks(data.tanks);
+        setOccupancy(data.stocks);
+      } else setTanks(await tankService.getAllTanks());
     } catch (error) {
       console.error('Error loading tanks:', error);
     }
@@ -731,7 +735,8 @@ const PurchasesPage = () => {
     // Reload categories and fishes to get latest data
     loadCategories();
     loadFishes();
-    loadTanks();
+    setOccupancy(undefined);
+    void loadTanks(true);
   };
 
   const editPurchase = (purchase: Purchase) => {
@@ -752,6 +757,8 @@ const PurchasesPage = () => {
       })),
     );
     setOpenDialog(true);
+    setOccupancy(undefined);
+    void loadTanks(true);
   };
 
   // Handle close dialog
@@ -1057,6 +1064,7 @@ const PurchasesPage = () => {
                 <Form form={itemForm} schema={itemSchemaWithOptions} onSubmit={handleAddItem} />
                 <VisualTarget
                   tanks={tanks}
+                  occupancy={occupancy}
                   options={tankOptions.map((option) => ({ id: option.value, name: option.label }))}
                   value={itemForm.watch('tankId') || ''}
                   onChange={(id) => itemForm.setValue('tankId', id, { shouldValidate: true, shouldDirty: true })}

@@ -1,12 +1,14 @@
 import { FormFilterSelect } from 'src/components/shared/FormFilterSelect';
 import { useSaleCart } from '../../components/sales/SaleCartProvider';
 import { SaleLineTotal } from './SaleLineTotal';
+import { VisualTarget } from '../../components/shared/VisualTarget';
+import { stockTargetKey, stockTargetOptions } from '../../utils/targetGeometry';
 import SearchSelect from '../../components/shared/SearchSelect';
 import { suggestedSalePrice, saleSuggestions } from '../../utils/saleSuggestions';
 import { useLocation } from 'react-router-dom';
 import { saleTankDisplay } from '../../utils/tankList';
 import { watchInventory } from '../../services/tankService';
-import { saleAmounts, stockLabel } from '../../utils/partitions';
+import { destination, saleAmounts, stockLabel } from '../../utils/partitions';
 import { getTopProducts } from '../Dashboard/dashboard-analytics.utils';
 import { useNavigate } from 'react-router-dom';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
@@ -93,6 +95,7 @@ const SalesPage = () => {
       tankId?: string;
     }[]
   >([]);
+  const [sectionTarget, setSectionTarget] = useState('');
   const [currentItem, setCurrentItem] = useState({
     categoryId: '',
     fishId: '',
@@ -115,10 +118,13 @@ const SalesPage = () => {
   // Watch discount for auto-calculation
   const watchDiscount = editForm.watch('discount');
 
-  const tankStocks = allTankStocks.filter(
-    (s) => s.tankId === currentItem.tankId && !s.unknown && s.quantity > 0 && (!focusedStock || s.id === focusedStock),
+  const availableStockRows = allTankStocks.filter((s) => !s.unknown && s.quantity > 0);
+  const sectionOptions = stockTargetOptions(availableStockRows, tanks);
+  const tankStocks = availableStockRows.filter(
+    (s) => s.tankId === currentItem.tankId && (!sectionTarget || stockTargetKey(s, tanks) === sectionTarget) && (!focusedStock || s.id === focusedStock),
   );
   function handleTankChange(tankId: string) {
+    setSectionTarget('');
     setFocusedStock('');
     setCurrentItem((v) => ({ ...v, tankId, categoryId: '', fishId: '', unitPrice: 0 }));
     setFishInputs({});
@@ -763,6 +769,11 @@ const SalesPage = () => {
                   <Typography variant="caption" sx={{ mb: 0.5, display: 'block', fontWeight: 600 }}>
                     Tank Seçiniz *
                   </Typography>
+                  <VisualTarget tanks={tanks} options={sectionOptions} value={sectionTarget} onChange={(id) => {
+                    handleTankChange(destination(id).tankId);
+                    setSectionTarget(id);
+                  }} occupancy={allTankStocks} selectionLabel="2D plandan stok seç" initiallyOpen={false} stepByStep />
+                  {sectionTarget && <Button onClick={() => setSectionTarget('')}>Tankın tüm bölümleri</Button>}
                   <SearchSelect
                     label="Tank ara"
                     value={currentItem.tankId}
