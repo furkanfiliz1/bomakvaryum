@@ -1,0 +1,30 @@
+name: Web verification (pull request)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-pr-checks.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --legacy-peer-deps
+        env:
+          HUSKY: '0'
+      - run: TZ=Europe/Istanbul node --test --test-concurrency=4 tests/*.cjs
+      - run: npm run ts-check
+      - run: npm run lint
+      - run: npm run build-test
