@@ -29,3 +29,14 @@ Her issue yalnızca web/mobil eşitliği veya teknik refactor değildir. Mevcut 
 - GitHub Actions veya dağıtım sonucu doğrulanmadan başarılı ilan etme. Erişim veya araç engeli varsa kesin engeli ve kalan adımı bildir.
 - Issue'ya değişen dosyalar, commit/branch, test sonuçları, test URL'si ve manuel kontrol listesini ekle. Kabul kriterleri doğrulanmadan issue'yu kapatma; manuel kontrol bekliyorsa açık bırak.
 - Son yanıtta yapılanlar, web/mobil farkları, test ve deploy durumu, açık riskler ve kullanıcı kontrol listesi yer alsın. Arka planda çalıştığını veya tamamlamadığın işi tamamladığını iddia etme.
+
+## Çalışma durumu ve devamlılık
+- Uygulama talebinde, erişilebilir ve kapsamı net işler varken yalnızca durum raporu vererek çalışmayı sonlandırma. Mevcut araç ve süre sınırları içinde uygulama, test ve teslim adımlarına devam et.
+- Ara durum raporunu nihai teslimle karıştırma. Aktif bir görev veya araç çalışması yoksa arka planda inceleme yaptığını, çalışmaya devam edeceğini veya kendiliğinden yeni yanıt göndereceğini iddia etme.
+- Her nihai görev yanıtında aşağıdaki durumlardan uygun olanı açıkça belirt:
+  - TAMAMLANDI: Doğrulanmış teslim ve varsa manuel kontrol listesi.
+  - KULLANICI KARARI BEKLENİYOR: Somut soru, seçenekler ve öneri; bağımsız işler mümkünse önceden tamamlanmalı.
+  - HARİCİ SONUÇ BEKLENİYOR: CI/deploy gibi gerçekten başlatılmış harici işlem, bağlantısı veya run ID'si, son doğrulanmış durum ve yeniden kontrol gerekip gerekmediği. Harici işlemin sürmesi asistanın aktif çalıştığı anlamına gelmez.
+  - DURDU / DEVAM GEREKİYOR: Araç, erişim, süre veya başka engel; son tamamlanan adım, kalan işler ve devam etmek için gereken işlem.
+- Birden fazla issue varsa her birinin durumunu ayrı göster. Kısmen tamamlanan işi tamamlandı olarak işaretleme.
+- Devam için yeni kullanıcı mesajı gerekiyorsa bunu açıkça söyle. Otomatik takip gerçekten kurulmadıkça kendiliğinden geri dönüş vaat etme.
