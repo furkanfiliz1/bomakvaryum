@@ -149,7 +149,7 @@ export function removeGeometry(plan: Plan, kind: GeometryKind, id: string) {
   };
 }
 export function validatePlan(plan: Plan) {
-  if (encodeURIComponent(JSON.stringify(plan)).replace(/%[0-9A-F]{2}/g,"_").length > 680000) throw Error('Plan tek kayıt sınırını aşıyor.');
+  if (new TextEncoder().encode(JSON.stringify(plan)).length > 680000) throw Error('Plan tek kayıt sınırını aşıyor.');
   for (const n of Object.values(plan.counters))
     if (!Number.isSafeInteger(n) || n < 0 || n > 1000000) throw Error('Geçersiz tank sayacı.');
   const ids = new Set<string>(),
