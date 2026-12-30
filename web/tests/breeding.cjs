@@ -483,3 +483,57 @@ test('failed hatch cannot silently discard a positive count',async()=>{
  await assert.rejects(move('a','failed','check',{outcome:'failed'}),/sayılmış/);
  assert.equal(state['fryBatches/a'].quantity,4);
 });
+
+
+test('dated transfer can update an estimated count without creating a loss', async () => {
+  const { state, growing, move, today } = harness();
+  await growing('transfer-count');
+  await move('transfer-count', 'transfer-count-op', 'transfer', {
+    tankId: 'u',
+    date: today,
+    quantity: 84,
+    countKind: 'estimated',
+  });
+  await move('transfer-count', 'transfer-count-op', 'transfer', {
+    tankId: 'u', date: today, quantity: 84, countKind: 'estimated',
+  });
+  const batch = state['fryBatches/transfer-count'];
+  const history = state['fryMovements/transfer-count-op'];
+  assert.equal(batch.quantity, 84);
+  assert.equal(batch.countKind, 'estimated');
+  assert.equal(batch.tankId, 'u');
+  assert.equal(history.date, today);
+  assert.equal(history.quantity, 84);
+  assert.equal(history.countKind, 'estimated');
+  assert.equal(history.ageDays, 0);
+  assert.equal(Object.values(state).filter(v => v && v.type === 'loss' && v.batchId === 'transfer-count').length, 0);
+  await assert.rejects(
+    move('transfer-count', 'transfer-invalid', 'transfer', { tankId: 't', quantity: 4, countKind: 'unknown' }),
+    /net veya tahmini/i,
+  );
+  assert.equal(state['fryBatches/transfer-count'].tankId, 'u');
+  assert.equal(state['fryBatches/transfer-count'].quantity, 84);
+});
+
+test('a transfer without recount preserves the previous measured count', async () => {
+  const { state, growing, move } = harness();
+  await growing('transfer-stable');
+  await move('transfer-stable', 'transfer-stable-op', 'transfer', { tankId: 'u' });
+  assert.equal(state['fryBatches/transfer-stable'].quantity, 100);
+  assert.equal(state['fryBatches/transfer-stable'].countKind, 'exact');
+  assert.equal(state['fryMovements/transfer-stable-op'].quantity, undefined);
+});
+
+test('dated fry size changes are audit events, not splits or losses', async () => {
+  const { state, growing, move, today } = harness();
+  await growing('size-change');
+  await move('size-change', 'size-change-op', 'grade', { date: today, grade: 'Satış', note: 'Boy kontrolü' });
+  await move('size-change', 'size-change-op', 'grade', { date: today, grade: 'Satış', note: 'Boy kontrolü' });
+  assert.equal(state['fryBatches/size-change'].grade, 'Satış');
+  assert.equal(state['fryBatches/size-change'].quantity, 100);
+  assert.equal(state['fryMovements/size-change-op'].date, today);
+  assert.equal(state['fryMovements/size-change-op'].grade, 'Satış');
+  assert.equal(state['fryMovements/size-change-op'].type, 'grade');
+  await assert.rejects(move('size-change', 'bad-grade', 'grade', { grade: 'INVALID' }), /boyu seçin/);
+  assert.equal(state['fryBatches/size-change'].grade, 'Satış');
+});
