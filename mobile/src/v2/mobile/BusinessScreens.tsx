@@ -19,6 +19,7 @@ import {
 } from '../utils/partitions';
 import { errorMessage, parseNumber } from './model';
 import { breedingService, type BatchAction } from '../services/breedingService';
+import { returnColonyPair } from '../services/stockMovementService';
 import { salesService } from '../services/salesService';
 import { ExpenseForm } from './FinanceForms';
 import { collectionService } from '../services/collectionService';
@@ -1533,7 +1534,7 @@ export function PairManage({
 }) {
   const d = useDataV2();
   const [action, setAction] = useState<
-    'edit' | 'trial' | 'confirm' | 'end' | 'history'
+    'edit' | 'trial' | 'confirm' | 'end' | 'history' | 'colony'
   >(pair.isActive ? initial : 'history');
   const [code, setCode] = useState(pair.pairCode);
   const [target, setTarget] = useState(
@@ -1587,6 +1588,8 @@ export function PairManage({
           date,
           note,
         );
+      else if (action === 'colony')
+        await returnColonyPair(pair.id, op.current, date);
       else if (action === 'end') {
         if (replacing && (!replacement || !newCode.trim() || !target))
           throw Error('Yeni eş, kod ve tank gerekli.');
@@ -1653,9 +1656,16 @@ export function PairManage({
                 onPress={() => setAction('confirm')}
               />
             )}
+            {pair.sourceColonyStockId && (
+              <Btn
+                label="Koloniye geri aktar"
+                alt={action !== 'colony'}
+                onPress={() => setAction('colony')}
+              />
+            )}
             <Btn
               label="Kapat / eş değiştir"
-              alt
+              alt={action !== 'end'}
               onPress={() => setAction('end')}
             />
           </>
@@ -1721,6 +1731,11 @@ export function PairManage({
           {action !== 'edit' && (
             <Field label="İşlem tarihi" value={date} onChangeText={setDate} />
           )}{' '}
+          {action === 'colony' && (
+            <Text style={ui.muted}>
+              Çift kapanır ve iki balık kaynak koloni stokuna geri döner. Yavru geçmişi korunur.
+            </Text>
+          )}
           {action === 'end' && (
             <>
               <Choice
@@ -1763,10 +1778,10 @@ export function PairManage({
             label="Kaydet"
             disabled={busy || !d.ready}
             onPress={() =>
-              action === 'end'
+              (action === 'end' || action === 'colony')
                 ? confirmAction(
-                    'Eşleşme kapanacak',
-                    'Geçmiş korunur. Devam edilsin mi?',
+                    action === 'colony' ? 'Koloniye geri aktar?' : 'Eşleşme kapanacak',
+                    action === 'colony' ? 'İki balık kaynak koloniye dönecek; çift kapanacak.' : 'Geçmiş korunur. Devam edilsin mi?',
                     [{ text: 'Vazgeç' }, { text: 'Devam', onPress: save }],
                   )
                 : save()
