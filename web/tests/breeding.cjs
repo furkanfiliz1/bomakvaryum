@@ -537,3 +537,15 @@ test('dated fry size changes are audit events, not splits or losses', async () =
   await assert.rejects(move('size-change', 'bad-grade', 'grade', { grade: 'INVALID' }), /boyu seçin/);
   assert.equal(state['fryBatches/size-change'].grade, 'Satış');
 });
+
+
+test('size selection during split belongs to the new child batch only', async () => {
+  const { state, growing, move } = harness();
+  await growing('split-size');
+  await move('split-size', 'split-size-op', 'split', { tankId: 'u', quantity: 40, grade: 'Piç üstü' });
+  assert.equal(state['fryBatches/split-size'].quantity, 60);
+  assert.equal(state['fryBatches/split-size'].grade, undefined);
+  assert.equal(state['fryBatches/split-size-op'].quantity, 40);
+  assert.equal(state['fryBatches/split-size-op'].grade, 'Piç üstü');
+  assert.equal(state['fryMovements/split-size-op'].grade, 'Piç üstü');
+});
