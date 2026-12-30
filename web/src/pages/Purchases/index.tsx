@@ -1,3 +1,4 @@
+import { VisualTarget } from '../../components/shared/VisualTarget';
 import { FormFilterSelect } from 'src/components/shared/FormFilterSelect';
 import { useRef } from 'react';
 import { newId } from '../../services/layoutService';
@@ -1054,6 +1055,14 @@ const PurchasesPage = () => {
                 </Typography>
 
                 <Form form={itemForm} schema={itemSchemaWithOptions} onSubmit={handleAddItem} />
+                <VisualTarget
+                  tanks={tanks}
+                  options={tankOptions.map((option) => ({ id: option.value, name: option.label }))}
+                  value={itemForm.watch('tankId') || ''}
+                  onChange={(id) => itemForm.setValue('tankId', id, { shouldValidate: true, shouldDirty: true })}
+                  initiallyOpen={false}
+                  stepByStep
+                />
                 <Button
                   variant="contained"
                   fullWidth
