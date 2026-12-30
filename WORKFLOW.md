@@ -11,6 +11,17 @@
 - Küçük teknik kararları kendin ver. İş kuralı, veri kaybı, güvenlik veya çakışan değişiklik gibi kritik belirsizliklerde kullanıcıya sor. Bağımsız işleri sürdür.
 - Gereksiz PR veya branch süreci dayatma; mevcut repo politikası ve açık izinler geçerlidir.
 
+## Ürün değerlendirme ve sadeleştirme
+Her issue yalnızca web/mobil eşitliği veya teknik refactor değildir. Mevcut ekranları ve gerçek üretimhane iş akışını beş açıdan değerlendir: işlevsel eşitlik, ortak kod, sadeleştirme, kullanılabilirlik ve yeni özellik fırsatları.
+
+- Gereksiz ekran geçişleri, tıklamalar, açıklamalar, alanlar, menüler ve yinelenen özellikleri belirle. İki platformda da bulunan gereksiz davranışı sırf eşitlik adına koruma veya çoğaltma.
+- Somut kod ve ekran incelemesine dayanarak kullanıcıya kısa öneriler sun: mevcut durum, önerilen değişiklik, günlük işe faydası ve varsa risk/alternatif.
+- Örneğin yerleşimde boş tank filtresi, satış boyu göstergesi, toplu işlem ve üretim kontrol işaretleri değerlendirilebilir; bunlar otomatik uygulama talimatı değildir.
+- Açık teknik hataları, kapsam içi eksikleri, güvenli ortaklaştırmaları ve küçük görsel iyileştirmeleri doğrudan uygula.
+- Bir özelliği kaldırmak, yeni özellik eklemek veya mevcut iş akışını/iş kuralını anlamlı biçimde değiştirmek için önce kullanıcıyla görüş ve onay al. Onaylanmamış önerileri uygulanmış sayma.
+- Önerileri erken paylaş; kullanıcı yanıtını beklerken bağımsız ve kapsamı net işleri sürdür. Kullanıcıyla görüşme gerektiren kararları ayrı tut; bütün geliştirmeyi gereksiz yere durdurma.
+- Issue sonucunda uygulanan iyileştirmeleri, onay bekleyen sadeleştirme/yeni özellik önerilerini ve gerekçelerini ayrı raporla. Yeni issue oluşturmayı kullanıcıyla kararlaştır.
+
 ## Test ve teslim
 - AGENTS.md ve ilgili platform belgelerindeki testleri çalıştır; ilgili regresyon testlerini ekle. Başarısız testleri incele ve düzelt. Çalıştırılamayan testleri açıkça bildir.
 - Kullanıcı uygulama ve test ortamına teslim yetkisi verdiyse commit/push ve mevcut test dağıtım akışını tamamla. Yalnız issue linki paylaşılması, uygulama isteği bağlamında test teslimi için kullanıcının bu belgede tanımladığı sürekli yetkiyi ifade eder; salt soru veya inceleme isteği değildir.
