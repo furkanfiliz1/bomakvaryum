@@ -84,6 +84,7 @@ const actions: Record<BatchAction, string> = {
   count: 'Sayım',
   loss: 'Kayıp',
   transfer: 'Tank değiştir',
+  grade: 'Yavru boyunu değiştir',
   swim: 'Serbest yüzüş',
   ready: 'Satışa hazır',
   close: 'Partiyi kapat',
@@ -1094,7 +1095,7 @@ export function BreedingEditor({
       )
       .meta({
         type: SchemaInputType.date,
-        visible: mode === 'spawn' || mode === 'swim' || lifecycle || mode === 'check' || mode === 'count',
+        visible: mode !== 'pair',
       }),
     tankId: select(
       fryTargets
@@ -1117,6 +1118,7 @@ export function BreedingEditor({
         visible: [
           'spawn',
           'count',
+          'transfer',
           'loss',
           'split',
           'stock',
@@ -1131,12 +1133,12 @@ export function BreedingEditor({
         .filter(([key]) => mode === 'spawn' || key !== 'unknown')
         .map(([id, name]) => ({ id, name })),
       'Sayım türü',
-      ['spawn', 'count', 'check', 'growout', 'correctCheck', 'correctGrowout'].includes(mode),
+      ['spawn', 'count', 'transfer', 'check', 'growout', 'correctCheck', 'correctGrowout'].includes(mode),
     ),
     grade: select(
       grades.map((id) => ({ id, name: gradeLabel(id) })),
       'Boy grubu · yeni hedef',
-      mode === 'stock',
+      ['stock', 'grade'].includes(mode),
     ),
     price: fields.number
       .nullable()
@@ -1210,7 +1212,7 @@ export function BreedingEditor({
           ? effectiveFirstCheck(batch)?.quantity
           : mode === 'correctGrowout' && batch
             ? effectiveGrowout(batch)?.quantity
-            : mode === 'check'
+            : ['check', 'transfer', 'loss', 'split', 'stock'].includes(mode)
               ? null
               : (batch?.quantity ?? null),
       countKind:
@@ -1305,13 +1307,14 @@ export function BreedingEditor({
       } else {
         const input: MovementInput = {
           type: mode as BatchAction,
-          date: ['swim', 'check', 'count'].includes(mode) ? v.date || calendarDay(new Date()) : calendarDay(new Date()),
+          date: v.date || calendarDay(new Date()),
           note: v.notes,
           ...(mode === 'check' ? { outcome: v.outcome as FryCheck['outcome'] } : {}),
           ...(v.quantity != null && (mode !== 'check' || v.outcome === 'swimming') ? { quantity: v.quantity } : {}),
           countKind: v.countKind as CountKind,
           ...destination(String(v.tankId || '')),
-          ...(mode === 'stock' ? { grade: String(v.grade || ''), ...(v.price != null ? { price: v.price } : {}) } : {}),
+          ...(['stock', 'grade'].includes(mode) ? { grade: String(v.grade || '') } : {}),
+          ...(mode === 'stock' && v.price != null ? { price: v.price } : {}),
           stockId: String(v.stockId || ''),
           targetBatchId: String(v.targetBatchId || ''),
         };
@@ -1596,6 +1599,8 @@ function BatchHistory({ batch, tanks }: { batch: FryBatch; tanks: Tank[] }) {
           <p key={m.id}>
             {displayDate(m.date)} · {m.type === 'start' ? 'Yumurta kaydı' : actions[m.type as BatchAction] || m.type}
             {m.quantity !== undefined ? ' · ' + (m.countKind === 'estimated' ? '≈ ' : '') + m.quantity + ' adet' : ''}
+            {m.grade && ' · ' + gradeLabel(m.grade)}
+            {m.type === 'transfer' && batch.eggCollectedOn && daysSince(batch.eggCollectedOn, m.date) != null && daysSince(batch.eggCollectedOn, m.date)! >= 0 && ' · ' + daysSince(batch.eggCollectedOn, m.date) + '. gün'}
             {m.previousCheckpoint &&
               m.correctedCheckpoint &&
               ` · önce ${batchCount(m.previousCheckpoint)} → sonra ${batchCount(m.correctedCheckpoint)}`}

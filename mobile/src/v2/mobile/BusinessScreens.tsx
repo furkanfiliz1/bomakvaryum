@@ -741,6 +741,7 @@ export function FryForm({
       'correctCheck',
       'correctGrowout',
       'count',
+      'transfer',
       'loss',
       'split',
       'growout',
@@ -748,7 +749,7 @@ export function FryForm({
     ].includes(action) ||
     (check && outcome === 'swimming');
   const countKindNeeded =
-    ['correctCheck', 'correctGrowout', 'check', 'growout', 'count'].includes(
+    ['correctCheck', 'correctGrowout', 'check', 'growout', 'count', 'transfer'].includes(
       action,
     ) &&
     (!check || outcome === 'swimming');
@@ -779,6 +780,7 @@ export function FryForm({
           ...(canCheck ? [{ id: 'check', name: 'İlk kontrol' }] : []),
           { id: 'count', name: 'Sayım' },
           { id: 'transfer', name: 'Tank değiştir' },
+          { id: 'grade', name: 'Yavru boyunu değiştir' },
           ...(canMove
             ? [
                 { id: 'loss', name: 'Ölüm' },
@@ -830,7 +832,8 @@ export function FryForm({
           ? { outcome: outcome as 'swimming' | 'failed' | 'pending' }
           : {}),
         ...(needsTarget ? destination(target) : {}),
-        ...(action === 'stock' ? { grade, price: parseNumber(price) } : {}),
+        ...(['stock', 'grade'].includes(action) ? { grade } : {}),
+        ...(action === 'stock' ? { price: parseNumber(price) } : {}),
         note,
       });
       onClose();
@@ -861,7 +864,7 @@ export function FryForm({
             return;
           }
           setQty(
-            v === 'loss' || v === 'split'
+            v === 'loss' || v === 'split' || v === 'transfer'
               ? ''
               : batch.quantity != null
                 ? String(batch.quantity)
@@ -983,7 +986,7 @@ export function FryForm({
           keyboardType="number-pad"
         />
       )}
-      {action === 'stock' && (
+      {['stock', 'grade'].includes(action) && (
         <>
           <Choice
             label="Boy"
@@ -991,12 +994,12 @@ export function FryForm({
             options={grades.map(g => ({ id: g, name: gradeLabel(g) }))}
             onChange={setGrade}
           />
-          <Field
+          {action === 'stock' && <Field
             label="Tahmini birim fiyat"
             value={price}
             onChangeText={setPrice}
             keyboardType="decimal-pad"
-          />
+          />}
         </>
       )}
       <Field label="Not" value={note} onChangeText={setNote} />
