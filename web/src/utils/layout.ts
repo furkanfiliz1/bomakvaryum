@@ -147,8 +147,17 @@ export function removeGeometry(plan: Plan, kind: GeometryKind, id: string) {
     tanks: plan.tanks.filter((t) => !tanks.includes(t)),
   };
 }
+// Count UTF-8 bytes without relying on browser globals in native runtimes.
+export function planByteLength(plan: Plan): number {
+  let bytes = 0;
+  for (const character of JSON.stringify(plan)) {
+    const code = character.codePointAt(0)!;
+    bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+  }
+  return bytes;
+}
 export function validatePlan(plan: Plan) {
-  if (new TextEncoder().encode(JSON.stringify(plan)).length > 680000) throw Error('Plan tek kayıt sınırını aşıyor.');
+  if (planByteLength(plan) > 680000) throw Error('Plan tek kayıt sınırını aşıyor.');
   for (const n of Object.values(plan.counters))
     if (!Number.isSafeInteger(n) || n < 0 || n > 1000000) throw Error('Geçersiz tank sayacı.');
   const ids = new Set<string>(),
