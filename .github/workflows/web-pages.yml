@@ -28,6 +28,8 @@ jobs:
             web/package-lock.json
             mobile/expo-pilot/package-lock.json
       - run: npm ci --legacy-peer-deps
+        env:
+          HUSKY: '0'
       - run: TZ=Europe/Istanbul node --test --test-concurrency=4 tests/*.cjs
       - run: npm run ts-check
       - run: npm run lint
