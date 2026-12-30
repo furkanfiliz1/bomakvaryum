@@ -32,7 +32,7 @@ import {
   areas,
   removeGeometry,
 } from '../utils/layout';
-import { refreshShelves } from '../utils/shelves';
+import { defaultShelfRule, refreshShelves, shelfRows } from '../utils/shelves';
 import type { Draft, Plan, Zone, Placement } from '../types/layout';
 type Close = { onClose: () => void };
 const author = () => {
@@ -163,6 +163,8 @@ const actions = [
   ['floor', 'Kat ekle'],
   ['edit-floor', 'Katı düzenle'],
   ['copy-floor', 'Katı kopyala'],
+  ['add-floor-corner', 'Kat köşesi ekle'],
+  ['remove-floor-corner', 'Kat köşesi kaldır'],
   ['room', 'Alan ekle'],
   ['edit-room', 'Alanı düzenle'],
   ['add-corner', 'Alan köşesi ekle'],
@@ -174,6 +176,7 @@ const actions = [
   ['copy-shelf', 'Rafı kopyala'],
   ['tank', 'Tank ekle'],
   ['edit-tank', 'Tankı düzenle'],
+  ['place-tank', 'Kayıtlı tankı yerleştir'],
   ['door', 'Kapı ekle'],
   ['edit-door', 'Kapıyı düzenle'],
   ['remove-door', 'Kapıyı kaldır'],
@@ -198,6 +201,8 @@ export function PlanEditor({ onClose }: Close) {
     [rackTarget, setRackTarget] = useState(''),
     [material, setMaterial] = useState<'metal' | 'wood'>('metal'),
     [sump, setSump] = useState(false),
+    [autoShelves, setAutoShelves] = useState(true),
+    [freeTankId, setFreeTank] = useState(''),
     [action, setAction] = useState(''),
     [name, setName] = useState(''),
     [prefix, setPrefix] = useState(''),
@@ -248,6 +253,7 @@ export function PlanEditor({ onClose }: Close) {
     selectedTank = tankOptions.find((t) => t.id === tank) || tankOptions[0],
     door = r?.doors.find(x => x.id === doorId) || r?.doors[0],
     bounds = extent(r?.outline || []);
+  const freeTanks = d.view.tanks.filter(item => item.id && item.code && item.isActive && item.inventoryId && item.inventoryId === live?.inventoryId && !plan.tanks.some(t => t.id === item.id));
   const defaults: Record<string, string> = {
     x: '0',
     z: '0',
@@ -269,6 +275,8 @@ export function PlanEditor({ onClose }: Close) {
     depth: '',
     warning: '',
     corner: '1',
+    first: '10',
+    ...Object.fromEntries(Object.entries(defaultShelfRule).map(([key, value]) => [key, String(value)])),
   };
   function select(v: string) {
     setAction(v);
@@ -280,6 +288,8 @@ export function PlanEditor({ onClose }: Close) {
     setMaterial(v === 'move' && a ? a.material : 'metal');
     setSump(v === 'move' && a ? a.sump : true);
     setRackTarget(a?.id || '');
+    setFreeTank('');
+    setAutoShelves(v === 'move' ? !!a?.shelfRule : !r?.name.toLocaleLowerCase('tr-TR').includes('yavru'));
     const pose = (item: { x: number; z: number; angle: number }) => ({
       x: String(item.x), z: String(item.z), angle: String(item.angle),
     });
@@ -287,7 +297,7 @@ export function PlanEditor({ onClose }: Close) {
       const box = extent(area.outline);
       setValues({ w: String(box.w), d: String(box.d), ...(v === 'edit-room' && r ? { ...pose(r), h: String(r.h) } : {}) });
     } else if (v === 'move' && a) {
-      setValues({ ...pose(a), w: String(a.w), d: String(a.d) });
+      setValues({ ...pose(a), w: String(a.w), d: String(a.d), levels: String(a.shelfHeights.length), ...Object.fromEntries(Object.entries(a.shelfRule || defaultShelfRule).map(([key, value]) => [key, String(value)])), ...Object.fromEntries(a.shelfHeights.map((value, i) => ['shelf' + i, String(value)])) });
     } else if (v === 'edit-tank' && selectedTank) {
       setValues({
         ...pose(selectedTank), level: String(selectedTank.level + 1),
@@ -307,12 +317,14 @@ export function PlanEditor({ onClose }: Close) {
       setValues({});
     }
   }
-  function field(k: string, label: string) {
+  const configuredLevels = Math.max(1, Math.min(12, Math.floor(Number(values.levels ?? defaults.levels)) || 1));
+  const manualHeight = (i: number) => String((a?.shelfHeights[a.shelfHeights.length - 1] || 10) + 55 * Math.max(0, i - (a?.shelfHeights.length || 1) + 1));
+  function field(k: string, label: string, fallback?: string) {
     return (
       <View key={k} style={{ minWidth: '44%', flexGrow: 1 }}>
         <Field
           label={label}
-          value={values[k] ?? defaults[k]}
+          value={values[k] ?? defaults[k] ?? fallback ?? ''}
           onChangeText={(v) => setValues((old) => ({ ...old, [k]: v }))}
         />
       </View>
@@ -360,9 +372,9 @@ export function PlanEditor({ onClose }: Close) {
       else if (action === 'edit-room') {
         const item = p.rooms.find(x => x.id === r.id)!;
         Object.assign(item, { name: name.trim(), kind, h: n('h'), ...position(), outline: resizeOutline(item.outline, n('w'), n('d')) });
-      } else if (action === 'add-corner' || action === 'remove-corner') {
-        const item = p.rooms.find(x => x.id === r.id)!;
-        editOutlineCorner(item, n('corner', true) - 1, action === 'add-corner' ? { x: signed('x'), z: signed('z') } : undefined);
+      } else if (['add-corner', 'remove-corner', 'add-floor-corner', 'remove-floor-corner'].includes(action)) {
+        const item = action.includes('floor') ? p.floors.find(x => x.id === f.id)! : p.rooms.find(x => x.id === r.id)!;
+        editOutlineCorner(item, n('corner', true) - 1, action.startsWith('add') ? { x: signed('x'), z: signed('z') } : undefined);
       } else if (action === 'edit-door' && door) {
         const item = p.rooms.find(x => x.id === r.id)!.doors.find(x => x.id === door.id)!;
         Object.assign(item, { edge: n('edge', true) - 1, start: n('start'), width: n('width') });
@@ -391,19 +403,27 @@ export function PlanEditor({ onClose }: Close) {
           d: n('d'),
           sump,
           material,
-          shelfHeights: Array.from(
-            { length: levels },
-            (_, i) => 10 + i * n('step'),
-          ),
+          shelfHeights: Array.from({ length: levels }, (_, i) => n('first') + i * n('step')),
+          ...(autoShelves ? { shelfRule: { leg: n('leg'), board: n('board'), gap: n('gap'), empty: n('empty') } } : {}),
         };
+        if (item.shelfRule) item.shelfHeights = shelfRows(item.shelfRule, levels, Array.from({length: levels}, (_, level) => ({level, h: n('th')}))).map(row => row.base);
         p.racks.push(item);
         rackGrid(p, item, n('each', true), n('tw'), n('td'), n('th'), newId);
       } else if (action === 'move') {
         const normalizedPrefix = prefix.trim().toLocaleUpperCase('tr-TR');
         if (!/^[A-ZÇĞİÖŞÜ0-9]{1,12}$/.test(normalizedPrefix)) throw Error('Geçerli bir önek seçin.');
-        Object.assign(p.racks.find((x) => x.id === a.id)!, position(), {
-          name: name.trim(), prefix: normalizedPrefix, w: n('w'), d: n('d'), material, sump,
-        });
+        const target = p.racks.find(x => x.id === a.id)!;
+        const levels = n('levels', true);
+        if (levels < 1 || levels > 12) throw Error('1–12 raf seçin.');
+        if (p.tanks.some(t => t.rackId === a.id && t.level >= levels)) throw Error('Kaldırılacak rafta akvaryum var.');
+        Object.assign(target, position(), { name: name.trim(), prefix: normalizedPrefix, w: n('w'), d: n('d'), material, sump });
+        if (autoShelves) {
+          target.shelfRule = { leg: n('leg'), board: n('board'), gap: n('gap'), empty: n('empty') };
+          target.shelfHeights = shelfRows(target.shelfRule, levels, p.tanks.filter(t => t.rackId === target.id)).map(row => row.base);
+        } else {
+          delete target.shelfRule;
+          target.shelfHeights = Array.from({ length: levels }, (_, i) => parseNumber(values['shelf' + i] ?? manualHeight(i)));
+        }
       }
       else if (action === 'copy') pasteRack(p, captureRack(p, a), r, newId, a);
       else if (action === 'shelf' || action === 'copy-shelf') {
@@ -411,10 +431,12 @@ export function PlanEditor({ onClose }: Close) {
         if (source !== undefined && (source < 0 || source >= a.shelfHeights.length)) throw Error('Geçerli raf seçin.');
         appendShelf(p, a.id, newId, source);
       }
-      else if (action === 'tank') {
+      else if (action === 'tank' || action === 'place-tank') {
+        const existing = action === 'place-tank' ? freeTanks.find(t => t.id === freeTankId) : undefined;
+        if (action === 'place-tank' && !existing?.id) throw Error('Kayıtlı tank seçin.');
         const t: Placement = {
-          id,
-          code: nextCode(p, a.prefix),
+          id: existing?.id || id,
+          code: existing?.code || nextCode(p, a.prefix),
           level: n('level', true) - 1,
           rackId: a.id,
           x: 0,
@@ -423,7 +445,7 @@ export function PlanEditor({ onClose }: Close) {
           w: n('tw'),
           d: n('td'),
           h: n('th'),
-          initialCompartments: n('parts', true),
+          ...(!existing ? { initialCompartments: n('parts', true) } : {}),
         };
         autoPlaceTank(p, a, t);
         p.tanks.push(t);
@@ -454,6 +476,12 @@ export function PlanEditor({ onClose }: Close) {
       if (action === 'room') setRoom(id);
       if (action === 'rack') setRack(id);
       if (action === 'tank') setTank(id);
+      if (action === 'place-tank') setTank(freeTankId);
+      if (action === 'edit-tank') {
+        const nextRack = p.racks.find(item => item.id === rackTarget);
+        const nextRoom = p.rooms.find(item => item.id === nextRack?.roomId);
+        if (nextRack && nextRoom) { setFloor(nextRoom.floorId); setRoom(nextRoom.id); setRack(nextRack.id); }
+      }
       select('');
     } catch (e) {
       setError(errorMessage(e));
@@ -589,12 +617,13 @@ export function PlanEditor({ onClose }: Close) {
             .filter(
               ([k]) =>
                 k === 'floor' ||
-                (['room', 'edit-floor', 'copy-floor', 'remove-floor'].includes(k)
+                (['room', 'edit-floor', 'copy-floor', 'remove-floor', 'add-floor-corner', 'remove-floor-corner'].includes(k)
                   ? f
                   : ['rack', 'door', 'edit-room', 'add-corner', 'remove-corner', 'remove-room'].includes(k)
                     ? r
                     : ['edit-door', 'remove-door'].includes(k)
                       ? door
+                      : k === 'place-tank' ? a && freeTanks.length
                       : ['edit-tank', 'remove-tank'].includes(k)
                         ? tankOptions.length
                         : a),
@@ -628,14 +657,16 @@ export function PlanEditor({ onClose }: Close) {
             {['rack', 'move'].includes(action) && <>
               <Choice label="Malzeme" value={material} options={[{ id: 'metal', name: 'Metal' }, { id: 'wood', name: 'Ahşap' }]} onChange={v => setMaterial(v as typeof material)} />
               <Choice label="Sump" value={sump ? 'yes' : 'no'} options={[{ id: 'yes', name: 'Var' }, { id: 'no', name: 'Yok' }]} onChange={v => setSump(v === 'yes')} />
+              <Choice label="Raf yükseklikleri" value={autoShelves ? 'auto' : 'manual'} options={[{ id: 'auto', name: 'Otomatik' }, { id: 'manual', name: 'Manuel' }]} onChange={v => setAutoShelves(v === 'auto')} />
             </>}
+            {action === 'place-tank' && <Choice label="Kayıtlı akvaryum" value={freeTankId} options={freeTanks.map(t => ({ id: t.id!, name: t.name }))} onChange={setFreeTank} />}
             {action === 'edit-tank' && <Choice label="Hedef set" value={rackTarget} options={plan.racks.map(item => ({ id: item.id, name: [plan.rooms.find(room => room.id === item.roomId)?.name, item.name].join(' · ') }))} onChange={setRackTarget} />}
             <View style={ui.row}>
-              {['room', 'edit-room', 'rack', 'move', 'edit-tank', 'add-corner'].includes(action) && (
+              {['room', 'edit-room', 'rack', 'move', 'edit-tank', 'add-corner', 'add-floor-corner'].includes(action) && (
                 <>
                   {field('x', 'X (cm)')}
                   {field('z', 'Z (cm)')}
-                  {action !== 'add-corner' && field('angle', 'Açı (°)')}
+                  {!action.includes('corner') && field('angle', 'Açı (°)')}
                 </>
               )}
               {['floor', 'edit-floor', 'room', 'edit-room', 'rack', 'move'].includes(action) && (
@@ -645,15 +676,13 @@ export function PlanEditor({ onClose }: Close) {
                 </>
               )}
               {['room', 'edit-room'].includes(action) && field('h', 'Yükseklik (cm)')}
-              {['add-corner', 'remove-corner'].includes(action) && field('corner', action === 'add-corner' ? 'Sonrasına eklenecek köşe' : 'Silinecek köşe')}
-              {action === 'rack' && (
-                <>
-                  {field('levels', 'Raf sayısı')}
-                  {field('step', 'Raf aralığı (cm)')}
-                  {field('each', 'Tank / raf')}
-                </>
-              )}
-              {['rack', 'tank', 'edit-tank'].includes(action) && (
+              {action.includes('corner') && field('corner', action.startsWith('add') ? 'Sonrasına eklenecek köşe' : 'Silinecek köşe')}
+              {['rack', 'move'].includes(action) && field('levels', 'Raf sayısı')}
+              {['rack', 'move'].includes(action) && autoShelves && <>{field('leg', 'Ayak (cm)')}{field('board', 'Tahta (cm)')}{field('gap', 'Boşluk (cm)')}{field('empty', 'Boş raf yüksekliği (cm)')}</>}
+              {action === 'rack' && !autoShelves && <>{field('first', 'İlk raf (cm)')}{field('step', 'Raf aralığı (cm)')}</>}
+              {action === 'move' && !autoShelves && Array.from({length: configuredLevels}, (_, i) => field('shelf' + i, (i + 1) + '. raf yüksekliği (cm)', manualHeight(i)))}
+              {action === 'rack' && field('each', 'Tank / raf')}
+              {['rack', 'tank', 'edit-tank', 'place-tank'].includes(action) && (
                 <>
                   {field('tw', 'Tank eni (cm)')}
                   {field('td', 'Tank derinliği')}
@@ -666,7 +695,7 @@ export function PlanEditor({ onClose }: Close) {
                   {field('parts', 'Bölme sayısı')}
                 </>
               )}
-              {['copy-shelf', 'edit-tank'].includes(action) && field('level', 'Raf numarası')}
+              {['copy-shelf', 'edit-tank', 'place-tank'].includes(action) && field('level', 'Raf numarası')}
               {action === 'edit-tank' && <>{field('depth', 'Su seviyesi (cm)')}{field('warning', 'Adet uyarı eşiği')}</>}
               {['door', 'edit-door'].includes(action) && (
                 <>
