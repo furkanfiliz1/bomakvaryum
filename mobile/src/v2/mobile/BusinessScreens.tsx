@@ -19,6 +19,8 @@ import {
 } from '../utils/partitions';
 import { errorMessage, parseNumber } from './model';
 import { breedingService, type BatchAction } from '../services/breedingService';
+import { returnColonyPair } from '../services/stockMovementService';
+import { deleteRecords } from '../services/deleteService';
 import { salesService } from '../services/salesService';
 import { ExpenseForm } from './FinanceForms';
 import { collectionService } from '../services/collectionService';
@@ -448,6 +450,7 @@ export function ProductionScreen({
               <Text style={ui.text}>
                 {b.fishTypeName} ·{' '}
                 {b.stage === 'eggs' ? 'Yumurta' : batchCount(b)}
+                {b.grade ? ' · ' + gradeLabel(b.grade) : ''}
               </Text>
               <Text style={ui.muted}>{displayDate(b.eggCollectedOn)}</Text>
               <View style={ui.row}>
@@ -702,7 +705,7 @@ export function FryForm({
   );
   const [date, setDate] = useState(calendarDay(new Date()));
   const [qty, setQty] = useState(
-    batch.quantity != null ? String(batch.quantity) : '',
+    initial === 'transfer' ? '' : batch.quantity != null ? String(batch.quantity) : '',
   );
   const [kind, setKind] = useState<CountKind>(
     batch.countKind === 'exact' ? 'exact' : 'estimated',
@@ -712,7 +715,7 @@ export function FryForm({
   );
   const [note, setNote] = useState('');
   const [target, setTarget] = useState('');
-  const [grade, setGrade] = useState('Piç');
+  const [grade, setGrade] = useState(batch.grade || 'Piç');
   const [price, setPrice] = useState('0');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -741,6 +744,7 @@ export function FryForm({
       'correctCheck',
       'correctGrowout',
       'count',
+      'transfer',
       'loss',
       'split',
       'growout',
@@ -748,7 +752,7 @@ export function FryForm({
     ].includes(action) ||
     (check && outcome === 'swimming');
   const countKindNeeded =
-    ['correctCheck', 'correctGrowout', 'check', 'growout', 'count'].includes(
+    ['correctCheck', 'correctGrowout', 'check', 'growout', 'count', 'transfer'].includes(
       action,
     ) &&
     (!check || outcome === 'swimming');
@@ -779,10 +783,11 @@ export function FryForm({
           ...(canCheck ? [{ id: 'check', name: 'İlk kontrol' }] : []),
           { id: 'count', name: 'Sayım' },
           { id: 'transfer', name: 'Tank değiştir' },
+          { id: 'grade', name: 'Yavru boyunu değiştir' },
           ...(canMove
             ? [
                 { id: 'loss', name: 'Ölüm' },
-                { id: 'split', name: 'Böl' },
+                { id: 'split', name: 'Boylama / böl' },
                 { id: 'stock', name: 'Stoka aktar' },
               ]
             : []),
@@ -809,6 +814,23 @@ export function FryForm({
           d.pairs.rows,
           d.batches.rows,
         );
+  async function removeBatch() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const failed = await deleteRecords('batch', [batch.id]);
+      const reason = failed.get(batch.id);
+      if (reason) throw Error(reason);
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
   async function submit() {
     if (lock.current) return;
     lock.current = true;
@@ -830,7 +852,8 @@ export function FryForm({
           ? { outcome: outcome as 'swimming' | 'failed' | 'pending' }
           : {}),
         ...(needsTarget ? destination(target) : {}),
-        ...(action === 'stock' ? { grade, price: parseNumber(price) } : {}),
+        ...(['stock', 'grade', 'split'].includes(action) ? { grade } : {}),
+        ...(action === 'stock' ? { price: parseNumber(price) } : {}),
         note,
       });
       onClose();
@@ -861,7 +884,7 @@ export function FryForm({
             return;
           }
           setQty(
-            v === 'loss' || v === 'split'
+            v === 'loss' || v === 'split' || v === 'transfer'
               ? ''
               : batch.quantity != null
                 ? String(batch.quantity)
@@ -913,13 +936,11 @@ export function FryForm({
               </>
             )}
           </View>
-          <Text style={ui.muted}>
-            {outcome === 'swimming'
-              ? 'Serbest yüzüş gözlendi.'
-              : outcome === 'failed'
-                ? 'Yalnız bu parti kapanır.'
-                : 'Sonuç bir sonraki kontrolde girilebilir.'}
-          </Text>
+          {outcome !== 'swimming' && (
+            <Text style={ui.muted}>
+              {outcome === 'failed' ? 'Yalnız bu parti kapanır.' : 'Sonuç bekliyor; tekrar kontrol edebilirsin.'}
+            </Text>
+          )}
         </>
       )}
       {needsTarget && action !== 'stock' && (
@@ -977,30 +998,38 @@ export function FryForm({
       )}
       {needsCount && (!check || kind !== 'unknown') && (
         <Field
-          label={check ? 'Adet (isteğe bağlı)' : 'Adet'}
+          label={check ? 'Adet (isteğe bağlı)' : action === 'transfer' ? 'Taşıma sonrası adet (isteğe bağlı)' : 'Adet'}
           value={qty}
           onChangeText={setQty}
           keyboardType="number-pad"
         />
       )}
-      {action === 'stock' && (
+      {['stock', 'grade', 'split'].includes(action) && (
         <>
           <Choice
-            label="Boy"
+            label={action === 'split' ? 'Ayrılan grubun boyu' : 'Boy'}
             value={grade}
             options={grades.map(g => ({ id: g, name: gradeLabel(g) }))}
             onChange={setGrade}
           />
-          <Field
+          {action === 'stock' && <Field
             label="Tahmini birim fiyat"
             value={price}
             onChangeText={setPrice}
             keyboardType="decimal-pad"
-          />
+          />}
         </>
       )}
       <Field label="Not" value={note} onChangeText={setNote} />
       {error !== '' && <Text style={ui.error}>{error}</Text>}
+      <Btn
+        alt
+        label="Partiyi sil"
+        disabled={busy || !d.ready}
+        onPress={() => confirmAction('Yavru partisi silinsin mi?', 'Bağlı işlemler varsa silme engellenir.', [
+          { text: 'Vazgeç' }, { text: 'Sil', onPress: removeBatch },
+        ])}
+      />
       <Btn
         label="Kaydet"
         onPress={() =>
@@ -1529,7 +1558,7 @@ export function PairManage({
 }) {
   const d = useDataV2();
   const [action, setAction] = useState<
-    'edit' | 'trial' | 'confirm' | 'end' | 'history'
+    'edit' | 'trial' | 'confirm' | 'end' | 'history' | 'colony'
   >(pair.isActive ? initial : 'history');
   const [code, setCode] = useState(pair.pairCode);
   const [target, setTarget] = useState(
@@ -1561,6 +1590,23 @@ export function PairManage({
     .filter(f => f.id)
     .map(f => ({ id: f.id!, name: f.name }));
   const replacing = reason === 'male_replaced' || reason === 'female_replaced';
+  async function removePair() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const failed = await deleteRecords('pair', [pair.id]);
+      const reason = failed.get(pair.id);
+      if (reason) throw Error(reason);
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
   async function save() {
     if (lock.current) return;
     lock.current = true;
@@ -1583,6 +1629,8 @@ export function PairManage({
           date,
           note,
         );
+      else if (action === 'colony')
+        await returnColonyPair(pair.id, op.current, date);
       else if (action === 'end') {
         if (replacing && (!replacement || !newCode.trim() || !target))
           throw Error('Yeni eş, kod ve tank gerekli.');
@@ -1649,9 +1697,16 @@ export function PairManage({
                 onPress={() => setAction('confirm')}
               />
             )}
+            {pair.sourceColonyStockId && (
+              <Btn
+                label="Koloniye geri aktar"
+                alt={action !== 'colony'}
+                onPress={() => setAction('colony')}
+              />
+            )}
             <Btn
               label="Kapat / eş değiştir"
-              alt
+              alt={action !== 'end'}
               onPress={() => setAction('end')}
             />
           </>
@@ -1665,6 +1720,14 @@ export function PairManage({
           <Text style={ui.muted}>
             {pair.isActive ? 'Aktif' : 'Kapalı · ' + (pair.endedOn || '')}
           </Text>
+          <Btn
+            alt
+            label="Çifti sil"
+            disabled={busy || !d.ready}
+            onPress={() => confirmAction('Çift silinsin mi?', 'Yumurta, yavru veya stok bağlantısı varsa silme engellenir.', [
+              { text: 'Vazgeç' }, { text: 'Sil', onPress: removePair },
+            ])}
+          />
           <Btn
             label="Eşleşme geçmişini getir"
             alt
@@ -1717,6 +1780,11 @@ export function PairManage({
           {action !== 'edit' && (
             <Field label="İşlem tarihi" value={date} onChangeText={setDate} />
           )}{' '}
+          {action === 'colony' && (
+            <Text style={ui.muted}>
+              Çift kapanır ve iki balık kaynak koloni stokuna geri döner. Yavru geçmişi korunur.
+            </Text>
+          )}
           {action === 'end' && (
             <>
               <Choice
@@ -1759,10 +1827,10 @@ export function PairManage({
             label="Kaydet"
             disabled={busy || !d.ready}
             onPress={() =>
-              action === 'end'
+              (action === 'end' || action === 'colony')
                 ? confirmAction(
-                    'Eşleşme kapanacak',
-                    'Geçmiş korunur. Devam edilsin mi?',
+                    action === 'colony' ? 'Koloniye geri aktar?' : 'Eşleşme kapanacak',
+                    action === 'colony' ? 'İki balık kaynak koloniye dönecek; çift kapanacak.' : 'Geçmiş korunur. Devam edilsin mi?',
                     [{ text: 'Vazgeç' }, { text: 'Devam', onPress: save }],
                   )
                 : save()

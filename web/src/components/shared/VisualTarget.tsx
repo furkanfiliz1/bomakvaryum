@@ -74,40 +74,44 @@ export function VisualTarget({
           <Typography variant="caption">Plan yükleniyor…</Typography>
         ) : (
           <>
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-              <TextField
-                select
-                size="small"
-                label="Kat"
-                value={floor?.id || ''}
-                onChange={(e) => {
-                  setFloor(e.target.value);
-                  setRoom('');
-                  setRack('');
-                }}
-              >
+            <Box sx={{ display: 'grid', gap: 1 }}>
+              <Typography variant="caption">Kat</Typography>
+              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                 {plan.floors.map((f) => (
-                  <MenuItem key={f.id} value={f.id}>
+                  <Button
+                    key={f.id}
+                    type="button"
+                    size="small"
+                    variant={floor?.id === f.id ? 'contained' : 'outlined'}
+                    aria-pressed={floor?.id === f.id}
+                    onClick={() => {
+                      setFloor(f.id);
+                      setRoom('');
+                      setRack('');
+                    }}
+                  >
                     {f.name}
-                  </MenuItem>
+                  </Button>
                 ))}
-              </TextField>
-              <TextField
-                select
-                size="small"
-                label="Oda"
-                value={room?.id || ''}
-                onChange={(e) => {
-                  setRoom(e.target.value);
-                  setRack('');
-                }}
-              >
+              </Box>
+              <Typography variant="caption">Oda</Typography>
+              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                 {rooms.map((r) => (
-                  <MenuItem key={r.id} value={r.id}>
+                  <Button
+                    key={r.id}
+                    type="button"
+                    size="small"
+                    variant={room?.id === r.id ? 'contained' : 'outlined'}
+                    aria-pressed={room?.id === r.id}
+                    onClick={() => {
+                      setRoom(r.id);
+                      setRack('');
+                    }}
+                  >
                     {r.name}
-                  </MenuItem>
+                  </Button>
                 ))}
-              </TextField>
+              </Box>
             </Box>
             {room && (!stepByStep || !rack) && (
               <div className="bom-target-preview">

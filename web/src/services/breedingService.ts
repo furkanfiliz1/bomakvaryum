@@ -31,7 +31,7 @@ import {
   GrowoutCheckpoint,
 } from '../types/breeding';
 import { calendarDay, periodBounds } from '../utils/reportPeriod';
-import { validDay, wholeQuantity, isTrial } from '../utils/breeding';
+import { validDay, wholeQuantity, isTrial, daysSince } from '../utils/breeding';
 
 const ref = (name: string, id: string) => doc(db, name, id);
 const fresh = (name: string) => doc(collection(db, name)).id;
@@ -72,6 +72,7 @@ export type BatchAction =
   | 'count'
   | 'loss'
   | 'transfer'
+  | 'grade'
   | 'swim'
   | 'ready'
   | 'close'
@@ -453,6 +454,7 @@ export const breedingService = {
         'count',
         'loss',
         'transfer',
+        'grade',
         'swim',
         'ready',
         'close',
@@ -595,6 +597,12 @@ export const breedingService = {
       const n = ['count', 'loss', 'split', 'stock'].includes(input.type)
         ? wholeQuantity(input.quantity, input.type === 'count')
         : undefined;
+      if (input.type === 'split' && input.grade && !grades.includes(input.grade))
+        throw Error('Geçerli boy grubu seçin.');
+      if (input.type === 'grade') {
+        if (!input.grade || !grades.includes(input.grade)) throw Error('Geçerli yavru boyu seçin.');
+        update.grade = input.grade;
+      }
       if (input.type === 'count') {
         if (!input.countKind || !['exact', 'estimated'].includes(input.countKind))
           throw new Error('Net veya tahmini sayım seçin.');
@@ -606,6 +614,13 @@ export const breedingService = {
           throw new Error('Önce net veya tahmini sayım girin.');
         if (n! > batch.quantity) throw new Error('Partide yeterli balık yok.');
         update.quantity = batch.quantity - n!;
+      }
+      if (input.type === 'transfer' && input.quantity != null) {
+        if (batch.stage === 'eggs') throw Error('Yumurta aşamasında yavru sayımı için önce serbest yüzüş veya sayım kaydedin.');
+        if (!['exact', 'estimated'].includes(input.countKind || ''))
+          throw Error('Taşımadaki yeni adet için net veya tahmini sayım seçin.');
+        update.quantity = wholeQuantity(input.quantity, true);
+        update.countKind = input.countKind;
       }
       if (input.type === 'transfer' || input.type === 'split') {
         if (!input.tankId) throw new Error('Farklı bir hedef tank seçin.');
@@ -792,6 +807,7 @@ export const breedingService = {
           tankId: input.tankId,
           sectionId: input.sectionId || 'main',
           quantity: n,
+          ...(input.grade ? { grade: input.grade } : {}),
           eggQuantity: null,
           eggCountKind: 'unknown',
           notes: input.note,
@@ -817,8 +833,11 @@ export const breedingService = {
         note: input.note,
         ...(timingWarning ? { timingWarning: true } : {}),
         ...(correcting ? { previousCheckpoint, correctedCheckpoint } : {}),
-        ...(n !== undefined ? { quantity: n } : {}),
+        ...(n !== undefined ? { quantity: n } : input.type === 'transfer' && input.quantity != null ? { quantity: update.quantity } : {}),
         ...(input.countKind ? { countKind: input.countKind } : {}),
+        ...(['grade', 'split'].includes(input.type) && input.grade ? { grade: input.grade } : {}),
+        ...(input.type === 'transfer' && batch.eggCollectedOn && !batch.mixedAges && !batch.ageUncertain && daysSince(batch.eggCollectedOn, input.date) != null && daysSince(batch.eggCollectedOn, input.date)! >= 0 ? { ageDays: daysSince(batch.eggCollectedOn, input.date) } : {}),
+        ...(input.type === 'transfer' && (batch.mixedAges || batch.ageUncertain) ? { ageUncertain: true } : {}),
         ...(input.tankId ? { tankId: input.tankId, sectionId: input.sectionId || 'main' } : {}),
         ...(destinationStockId && input.type === 'stock' ? { stockId: destinationStockId } : {}),
         ...(input.targetBatchId ? { targetBatchId: input.targetBatchId } : {}),

@@ -84,6 +84,7 @@ const actions: Record<BatchAction, string> = {
   count: 'Sayım',
   loss: 'Kayıp',
   transfer: 'Tank değiştir',
+  grade: 'Yavru boyunu değiştir',
   swim: 'Serbest yüzüş',
   ready: 'Satışa hazır',
   close: 'Partiyi kapat',
@@ -865,6 +866,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               ['Geçen süre', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.eggCollectedOn))],
               ['Serbest yüzüş yaşı', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.freeSwimmingOn))],
               ['Adet', batchCount, (b) => b.quantity ?? -1],
+              ['Boy', (b) => b.grade ? gradeLabel(b.grade) : 'Belirtilmedi'],
               ['Sayım', (b) => countLabels[b.countKind]],
               ['Aşama', stageName],
             ]}
@@ -1090,11 +1092,13 @@ export function BreedingEditor({
               ? 'Kontrol günü'
               : mode === 'count'
                 ? 'Sayım günü'
-                : 'Serbest yüzüş başlangıcı',
+                : mode === 'swim'
+                  ? 'Serbest yüzüş başlangıcı'
+                  : 'İşlem tarihi',
       )
       .meta({
         type: SchemaInputType.date,
-        visible: mode === 'spawn' || mode === 'swim' || lifecycle || mode === 'check' || mode === 'count',
+        visible: mode !== 'pair',
       }),
     tankId: select(
       fryTargets
@@ -1111,12 +1115,13 @@ export function BreedingEditor({
     quantity: fields.number
       .nullable()
       .label(
-        mode === 'spawn' ? 'Yumurta adedi (isteğe bağlı)' : mode === 'count' ? 'Güncel toplam yavru adedi' : 'Adet',
+        mode === 'spawn' ? 'Yumurta adedi (isteğe bağlı)' : mode === 'count' ? 'Güncel toplam yavru adedi' : mode === 'transfer' ? 'Taşıma sonrası adet (isteğe bağlı)' : 'Adet',
       )
       .meta({
         visible: [
           'spawn',
           'count',
+          'transfer',
           'loss',
           'split',
           'stock',
@@ -1131,12 +1136,12 @@ export function BreedingEditor({
         .filter(([key]) => mode === 'spawn' || key !== 'unknown')
         .map(([id, name]) => ({ id, name })),
       'Sayım türü',
-      ['spawn', 'count', 'check', 'growout', 'correctCheck', 'correctGrowout'].includes(mode),
+      ['spawn', 'count', 'transfer', 'check', 'growout', 'correctCheck', 'correctGrowout'].includes(mode),
     ),
     grade: select(
       grades.map((id) => ({ id, name: gradeLabel(id) })),
-      'Boy grubu · yeni hedef',
-      mode === 'stock',
+      mode === 'grade' ? 'Yeni yavru boyu' : mode === 'split' ? 'Ayrılan grubun boyu' : 'Boy grubu · yeni hedef',
+      ['stock', 'grade', 'split'].includes(mode),
     ),
     price: fields.number
       .nullable()
@@ -1210,7 +1215,7 @@ export function BreedingEditor({
           ? effectiveFirstCheck(batch)?.quantity
           : mode === 'correctGrowout' && batch
             ? effectiveGrowout(batch)?.quantity
-            : mode === 'check'
+            : ['check', 'transfer', 'loss', 'split', 'stock'].includes(mode)
               ? null
               : (batch?.quantity ?? null),
       countKind:
@@ -1224,7 +1229,7 @@ export function BreedingEditor({
                 ? 'exact'
                 : 'estimated',
       stockId: '',
-      grade: 'Satış',
+      grade: mode === 'stock' ? 'Satış' : batch?.grade || '',
       price: null,
       targetBatchId: '',
       notes: pairFields ? pair?.notes || '' : '',
@@ -1305,13 +1310,14 @@ export function BreedingEditor({
       } else {
         const input: MovementInput = {
           type: mode as BatchAction,
-          date: ['swim', 'check', 'count'].includes(mode) ? v.date || calendarDay(new Date()) : calendarDay(new Date()),
+          date: v.date || calendarDay(new Date()),
           note: v.notes,
           ...(mode === 'check' ? { outcome: v.outcome as FryCheck['outcome'] } : {}),
           ...(v.quantity != null && (mode !== 'check' || v.outcome === 'swimming') ? { quantity: v.quantity } : {}),
           countKind: v.countKind as CountKind,
           ...destination(String(v.tankId || '')),
-          ...(mode === 'stock' ? { grade: String(v.grade || ''), ...(v.price != null ? { price: v.price } : {}) } : {}),
+          ...(['stock', 'grade', 'split'].includes(mode) ? { grade: String(v.grade || '') } : {}),
+          ...(mode === 'stock' && v.price != null ? { price: v.price } : {}),
           stockId: String(v.stockId || ''),
           targetBatchId: String(v.targetBatchId || ''),
         };
@@ -1406,6 +1412,7 @@ export function BreedingEditor({
                         : 'estimated',
                 );
                 form.setValue('date', calendarDay(new Date()));
+                form.setValue('grade', e.target.value === 'stock' ? 'Satış' : batch.grade || '');
                 form.setValue('tankId', '');
                 form.setValue('targetBatchId', '');
                 form.setValue('stockId', '');
@@ -1462,9 +1469,8 @@ export function BreedingEditor({
         )}
         {mode === 'growout' && (
           <Alert severity="info" sx={{ mb: 2 }}>
-            Bu partinin tamamını ilk büyütmeye çıkarırken, karışımdan önce gözlediğin güncel adedi gir. Önceki tahminden
-            fark otomatik kayıp değildir. Kısmi çıkışta önce partiyi böl; her bölümün çıkışını bir kez kaydet. Aynı
-            tankta büyütmeye geçiyorsan mevcut tankı seçebilirsin.
+            Büyütmeye çıkan güncel adedi gir. Önceki tahminden fark otomatik kayıp sayılmaz. Kısmi çıkışta önce bölme
+            yap; her grubun çıkışını bir kez kaydet. Aynı tankta kalacaksa mevcut tankı seç.
           </Alert>
         )}
         {mode === 'spawn' && (
@@ -1481,9 +1487,8 @@ export function BreedingEditor({
         )}
         {mode === 'stock' && (
           <Alert severity="warning" sx={{ mb: 2 }}>
-            Girilen adet partiden düşer ve satış stokuna eklenir. Mevcut hedefi seçebilir veya hedefi boş bırakıp
-            tank/bölme ve boy ile yeni stok açabilirsin. Net ve tahmini sayım niteliği korunur; yapay başlangıç adedi
-            gerekmez.
+            Girilen adet yavru partisinden düşer ve satış stokuna eklenir. Mevcut stoku seçebilir veya tank, bölüm ve boy
+            belirleyerek yeni stok açabilirsin. Net/tahmini sayım niteliği korunur.
           </Alert>
         )}
         {(fryTargets || mode === 'stock') && (
@@ -1596,6 +1601,8 @@ function BatchHistory({ batch, tanks }: { batch: FryBatch; tanks: Tank[] }) {
           <p key={m.id}>
             {displayDate(m.date)} · {m.type === 'start' ? 'Yumurta kaydı' : actions[m.type as BatchAction] || m.type}
             {m.quantity !== undefined ? ' · ' + (m.countKind === 'estimated' ? '≈ ' : '') + m.quantity + ' adet' : ''}
+            {m.grade && ' · ' + gradeLabel(m.grade)}
+            {m.type === 'transfer' && (m.ageUncertain || batch.mixedAges ? ' · Karışık yaş' : typeof m.ageDays === 'number' ? ' · ' + m.ageDays + '. gün' : batch.eggCollectedOn && daysSince(batch.eggCollectedOn, m.date) != null && daysSince(batch.eggCollectedOn, m.date)! >= 0 ? ' · ' + daysSince(batch.eggCollectedOn, m.date) + '. gün' : '')}
             {m.previousCheckpoint &&
               m.correctedCheckpoint &&
               ` · önce ${batchCount(m.previousCheckpoint)} → sonra ${batchCount(m.correctedCheckpoint)}`}
