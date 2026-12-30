@@ -89,30 +89,34 @@ export function VisualTargetPicker({
           </Text>
         ) : (
           <>
+            <Text style={ui.muted}>Kat</Text>
             <View style={ui.row}>
-              <View style={{ flex: 1 }}>
-                <Choice
-                  label="Kat"
-                  value={floor?.id || ''}
-                  options={plan.floors}
-                  onChange={id => {
-                    setFloor(id);
+              {plan.floors.map(f => (
+                <Btn
+                  key={f.id}
+                  label={f.name}
+                  alt={floor?.id !== f.id}
+                  onPress={() => {
+                    setFloor(f.id);
                     setRoom('');
                     setRack('');
                   }}
                 />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Choice
-                  label="Oda"
-                  value={room?.id || ''}
-                  options={rooms}
-                  onChange={id => {
-                    setRoom(id);
+              ))}
+            </View>
+            <Text style={ui.muted}>Oda</Text>
+            <View style={ui.row}>
+              {rooms.map(r => (
+                <Btn
+                  key={r.id}
+                  label={r.name}
+                  alt={room?.id !== r.id}
+                  onPress={() => {
+                    setRoom(r.id);
                     setRack('');
                   }}
                 />
-              </View>
+              ))}
             </View>
             {room && (!stepByStep || !rack) && (
               <Svg
