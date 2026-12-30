@@ -704,7 +704,7 @@ export function FryForm({
   );
   const [date, setDate] = useState(calendarDay(new Date()));
   const [qty, setQty] = useState(
-    batch.quantity != null ? String(batch.quantity) : '',
+    initial === 'transfer' ? '' : batch.quantity != null ? String(batch.quantity) : '',
   );
   const [kind, setKind] = useState<CountKind>(
     batch.countKind === 'exact' ? 'exact' : 'estimated',
