@@ -143,7 +143,7 @@ const names: Record<string, string> = {
   loss: 'Ölüm',
   transfer: 'Taşıma',
   grade: 'Boy değişikliği',
-  split: 'Bölme',
+  split: 'Boylama / bölme',
   merge: 'Birleştirme',
   swim: 'Serbest yüzüş',
   ready: 'Hazır',

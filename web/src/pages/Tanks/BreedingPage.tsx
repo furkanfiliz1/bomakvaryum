@@ -1140,8 +1140,8 @@ export function BreedingEditor({
     ),
     grade: select(
       grades.map((id) => ({ id, name: gradeLabel(id) })),
-      mode === 'grade' ? 'Yeni yavru boyu' : 'Boy grubu · yeni hedef',
-      ['stock', 'grade'].includes(mode),
+      mode === 'grade' ? 'Yeni yavru boyu' : mode === 'split' ? 'Ayrılan grubun boyu' : 'Boy grubu · yeni hedef',
+      ['stock', 'grade', 'split'].includes(mode),
     ),
     price: fields.number
       .nullable()
@@ -1229,7 +1229,7 @@ export function BreedingEditor({
                 ? 'exact'
                 : 'estimated',
       stockId: '',
-      grade: 'Satış',
+      grade: mode === 'stock' ? 'Satış' : batch?.grade || '',
       price: null,
       targetBatchId: '',
       notes: pairFields ? pair?.notes || '' : '',
@@ -1316,7 +1316,7 @@ export function BreedingEditor({
           ...(v.quantity != null && (mode !== 'check' || v.outcome === 'swimming') ? { quantity: v.quantity } : {}),
           countKind: v.countKind as CountKind,
           ...destination(String(v.tankId || '')),
-          ...(['stock', 'grade'].includes(mode) ? { grade: String(v.grade || '') } : {}),
+          ...(['stock', 'grade', 'split'].includes(mode) ? { grade: String(v.grade || '') } : {}),
           ...(mode === 'stock' && v.price != null ? { price: v.price } : {}),
           stockId: String(v.stockId || ''),
           targetBatchId: String(v.targetBatchId || ''),
@@ -1412,6 +1412,7 @@ export function BreedingEditor({
                         : 'estimated',
                 );
                 form.setValue('date', calendarDay(new Date()));
+                form.setValue('grade', e.target.value === 'stock' ? 'Satış' : batch.grade || '');
                 form.setValue('tankId', '');
                 form.setValue('targetBatchId', '');
                 form.setValue('stockId', '');

@@ -597,6 +597,8 @@ export const breedingService = {
       const n = ['count', 'loss', 'split', 'stock'].includes(input.type)
         ? wholeQuantity(input.quantity, input.type === 'count')
         : undefined;
+      if (input.type === 'split' && input.grade && !grades.includes(input.grade))
+        throw Error('Geçerli boy grubu seçin.');
       if (input.type === 'grade') {
         if (!input.grade || !grades.includes(input.grade)) throw Error('Geçerli yavru boyu seçin.');
         update.grade = input.grade;
@@ -804,6 +806,7 @@ export const breedingService = {
           tankId: input.tankId,
           sectionId: input.sectionId || 'main',
           quantity: n,
+          ...(input.grade ? { grade: input.grade } : {}),
           eggQuantity: null,
           eggCountKind: 'unknown',
           notes: input.note,
@@ -831,7 +834,7 @@ export const breedingService = {
         ...(correcting ? { previousCheckpoint, correctedCheckpoint } : {}),
         ...(n !== undefined ? { quantity: n } : input.type === 'transfer' && input.quantity != null ? { quantity: update.quantity } : {}),
         ...(input.countKind ? { countKind: input.countKind } : {}),
-        ...(input.type === 'grade' ? { grade: input.grade } : {}),
+        ...(['grade', 'split'].includes(input.type) && input.grade ? { grade: input.grade } : {}),
         ...(input.type === 'transfer' && batch.eggCollectedOn && !batch.mixedAges && !batch.ageUncertain && daysSince(batch.eggCollectedOn, input.date) != null && daysSince(batch.eggCollectedOn, input.date)! >= 0 ? { ageDays: daysSince(batch.eggCollectedOn, input.date) } : {}),
         ...(input.type === 'transfer' && (batch.mixedAges || batch.ageUncertain) ? { ageUncertain: true } : {}),
         ...(input.tankId ? { tankId: input.tankId, sectionId: input.sectionId || 'main' } : {}),

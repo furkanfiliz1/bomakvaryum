@@ -787,7 +787,7 @@ export function FryForm({
           ...(canMove
             ? [
                 { id: 'loss', name: 'Ölüm' },
-                { id: 'split', name: 'Böl' },
+                { id: 'split', name: 'Boylama / böl' },
                 { id: 'stock', name: 'Stoka aktar' },
               ]
             : []),
@@ -852,7 +852,7 @@ export function FryForm({
           ? { outcome: outcome as 'swimming' | 'failed' | 'pending' }
           : {}),
         ...(needsTarget ? destination(target) : {}),
-        ...(['stock', 'grade'].includes(action) ? { grade } : {}),
+        ...(['stock', 'grade', 'split'].includes(action) ? { grade } : {}),
         ...(action === 'stock' ? { price: parseNumber(price) } : {}),
         note,
       });
@@ -1006,10 +1006,10 @@ export function FryForm({
           keyboardType="number-pad"
         />
       )}
-      {['stock', 'grade'].includes(action) && (
+      {['stock', 'grade', 'split'].includes(action) && (
         <>
           <Choice
-            label="Boy"
+            label={action === 'split' ? 'Ayrılan grubun boyu' : 'Boy'}
             value={grade}
             options={grades.map(g => ({ id: g, name: gradeLabel(g) }))}
             onChange={setGrade}
