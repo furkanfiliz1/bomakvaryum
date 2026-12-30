@@ -713,7 +713,7 @@ export function FryForm({
   );
   const [note, setNote] = useState('');
   const [target, setTarget] = useState('');
-  const [grade, setGrade] = useState('Piç');
+  const [grade, setGrade] = useState(batch.grade || 'Piç');
   const [price, setPrice] = useState('0');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
