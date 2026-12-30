@@ -111,6 +111,8 @@ export interface SpawnEvent {
   quantity?: number;
 }
 export interface FryMovement {
+  ageDays?: number;
+  ageUncertain?: boolean;
   timingWarning?: boolean;
   previousCheckpoint?: FryCheckpoint;
   correctedCheckpoint?: FryCheckpoint;

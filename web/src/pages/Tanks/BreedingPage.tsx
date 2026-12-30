@@ -1601,7 +1601,7 @@ function BatchHistory({ batch, tanks }: { batch: FryBatch; tanks: Tank[] }) {
             {displayDate(m.date)} · {m.type === 'start' ? 'Yumurta kaydı' : actions[m.type as BatchAction] || m.type}
             {m.quantity !== undefined ? ' · ' + (m.countKind === 'estimated' ? '≈ ' : '') + m.quantity + ' adet' : ''}
             {m.grade && ' · ' + gradeLabel(m.grade)}
-            {m.type === 'transfer' && batch.eggCollectedOn && daysSince(batch.eggCollectedOn, m.date) != null && daysSince(batch.eggCollectedOn, m.date)! >= 0 && ' · ' + daysSince(batch.eggCollectedOn, m.date) + '. gün'}
+            {m.type === 'transfer' && (m.ageUncertain || batch.mixedAges ? ' · Karışık yaş' : typeof m.ageDays === 'number' ? ' · ' + m.ageDays + '. gün' : batch.eggCollectedOn && daysSince(batch.eggCollectedOn, m.date) != null && daysSince(batch.eggCollectedOn, m.date)! >= 0 ? ' · ' + daysSince(batch.eggCollectedOn, m.date) + '. gün' : '')}
             {m.previousCheckpoint &&
               m.correctedCheckpoint &&
               ` · önce ${batchCount(m.previousCheckpoint)} → sonra ${batchCount(m.correctedCheckpoint)}`}

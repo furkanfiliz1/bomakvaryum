@@ -31,7 +31,7 @@ import {
   GrowoutCheckpoint,
 } from '../types/breeding';
 import { calendarDay, periodBounds } from '../utils/reportPeriod';
-import { validDay, wholeQuantity, isTrial } from '../utils/breeding';
+import { validDay, wholeQuantity, isTrial, daysSince } from '../utils/breeding';
 
 const ref = (name: string, id: string) => doc(db, name, id);
 const fresh = (name: string) => doc(collection(db, name)).id;
@@ -832,6 +832,8 @@ export const breedingService = {
         ...(n !== undefined ? { quantity: n } : input.type === 'transfer' && input.quantity != null ? { quantity: update.quantity } : {}),
         ...(input.countKind ? { countKind: input.countKind } : {}),
         ...(input.type === 'grade' ? { grade: input.grade } : {}),
+        ...(input.type === 'transfer' && batch.eggCollectedOn && !batch.mixedAges && !batch.ageUncertain && daysSince(batch.eggCollectedOn, input.date) != null && daysSince(batch.eggCollectedOn, input.date)! >= 0 ? { ageDays: daysSince(batch.eggCollectedOn, input.date) } : {}),
+        ...(input.type === 'transfer' && (batch.mixedAges || batch.ageUncertain) ? { ageUncertain: true } : {}),
         ...(input.tankId ? { tankId: input.tankId, sectionId: input.sectionId || 'main' } : {}),
         ...(destinationStockId && input.type === 'stock' ? { stockId: destinationStockId } : {}),
         ...(input.targetBatchId ? { targetBatchId: input.targetBatchId } : {}),

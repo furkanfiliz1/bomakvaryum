@@ -185,7 +185,7 @@ export function FryHistory({ batch, onClose }: Close & { batch: FryBatch }) {
           <Card key={r.id}>
             <View style={ui.between}>
               <Text style={ui.label}>{names[r.type] || r.type}</Text>
-              <Text style={ui.muted}>{displayDate(r.date)}{r.type === 'transfer' && batch.eggCollectedOn && daysSince(batch.eggCollectedOn, r.date) != null && daysSince(batch.eggCollectedOn, r.date)! >= 0 ? ' · ' + daysSince(batch.eggCollectedOn, r.date) + '. gün' : ''}</Text>
+              <Text style={ui.muted}>{displayDate(r.date)}{r.type === 'transfer' ? r.ageUncertain || batch.mixedAges ? ' · Karışık yaş' : typeof r.ageDays === 'number' ? ' · ' + r.ageDays + '. gün' : batch.eggCollectedOn && daysSince(batch.eggCollectedOn, r.date) != null && daysSince(batch.eggCollectedOn, r.date)! >= 0 ? ' · ' + daysSince(batch.eggCollectedOn, r.date) + '. gün' : '' : ''}</Text>
             </View>
             {r.quantity != null && (
               <Text style={ui.text}>
