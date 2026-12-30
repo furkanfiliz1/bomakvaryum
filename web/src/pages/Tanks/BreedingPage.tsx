@@ -866,6 +866,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               ['Geçen süre', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.eggCollectedOn))],
               ['Serbest yüzüş yaşı', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.freeSwimmingOn))],
               ['Adet', batchCount, (b) => b.quantity ?? -1],
+              ['Boy', (b) => b.grade ? gradeLabel(b.grade) : 'Belirtilmedi'],
               ['Sayım', (b) => countLabels[b.countKind]],
               ['Aşama', stageName],
             ]}
