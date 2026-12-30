@@ -936,13 +936,11 @@ export function FryForm({
               </>
             )}
           </View>
-          <Text style={ui.muted}>
-            {outcome === 'swimming'
-              ? 'Serbest yüzüş gözlendi.'
-              : outcome === 'failed'
-                ? 'Yalnız bu parti kapanır.'
-                : 'Sonuç bir sonraki kontrolde girilebilir.'}
-          </Text>
+          {outcome !== 'swimming' && (
+            <Text style={ui.muted}>
+              {outcome === 'failed' ? 'Yalnız bu parti kapanır.' : 'Sonuç bekliyor; tekrar kontrol edebilirsin.'}
+            </Text>
+          )}
         </>
       )}
       {needsTarget && action !== 'stock' && (
