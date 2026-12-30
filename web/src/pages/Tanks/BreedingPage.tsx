@@ -1469,9 +1469,8 @@ export function BreedingEditor({
         )}
         {mode === 'growout' && (
           <Alert severity="info" sx={{ mb: 2 }}>
-            Bu partinin tamamını ilk büyütmeye çıkarırken, karışımdan önce gözlediğin güncel adedi gir. Önceki tahminden
-            fark otomatik kayıp değildir. Kısmi çıkışta önce partiyi böl; her bölümün çıkışını bir kez kaydet. Aynı
-            tankta büyütmeye geçiyorsan mevcut tankı seçebilirsin.
+            Büyütmeye çıkan güncel adedi gir. Önceki tahminden fark otomatik kayıp sayılmaz. Kısmi çıkışta önce bölme
+            yap; her grubun çıkışını bir kez kaydet. Aynı tankta kalacaksa mevcut tankı seç.
           </Alert>
         )}
         {mode === 'spawn' && (
@@ -1488,9 +1487,8 @@ export function BreedingEditor({
         )}
         {mode === 'stock' && (
           <Alert severity="warning" sx={{ mb: 2 }}>
-            Girilen adet partiden düşer ve satış stokuna eklenir. Mevcut hedefi seçebilir veya hedefi boş bırakıp
-            tank/bölme ve boy ile yeni stok açabilirsin. Net ve tahmini sayım niteliği korunur; yapay başlangıç adedi
-            gerekmez.
+            Girilen adet yavru partisinden düşer ve satış stokuna eklenir. Mevcut stoku seçebilir veya tank, bölüm ve boy
+            belirleyerek yeni stok açabilirsin. Net/tahmini sayım niteliği korunur.
           </Alert>
         )}
         {(fryTargets || mode === 'stock') && (
