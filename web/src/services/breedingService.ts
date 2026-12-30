@@ -616,6 +616,7 @@ export const breedingService = {
         update.quantity = batch.quantity - n!;
       }
       if (input.type === 'transfer' && input.quantity != null) {
+        if (batch.stage === 'eggs') throw Error('Yumurta aşamasında yavru sayımı için önce serbest yüzüş veya sayım kaydedin.');
         if (!['exact', 'estimated'].includes(input.countKind || ''))
           throw Error('Taşımadaki yeni adet için net veya tahmini sayım seçin.');
         update.quantity = wholeQuantity(input.quantity, true);
