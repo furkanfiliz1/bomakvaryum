@@ -1137,7 +1137,7 @@ export function BreedingEditor({
     ),
     grade: select(
       grades.map((id) => ({ id, name: gradeLabel(id) })),
-      'Boy grubu · yeni hedef',
+      mode === 'grade' ? 'Yeni yavru boyu' : 'Boy grubu · yeni hedef',
       ['stock', 'grade'].includes(mode),
     ),
     price: fields.number
