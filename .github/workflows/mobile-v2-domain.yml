@@ -1,9 +1,11 @@
 name: Mobile V2 domain checks
 on:
   push:
-    branches: [develop-v2]
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/mobile-v2-domain.yml']
   pull_request:
-    branches: [develop-v2]
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/mobile-v2-domain.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,11 +13,15 @@ jobs:
   domain:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: mobile
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
+          cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npm run test:v2

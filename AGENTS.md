@@ -2,7 +2,7 @@
 
 ## Repository yapısı
 - `web/`: React + TypeScript + Vite uygulaması.
-- `mobile/`: React Native CLI uygulaması (package.json ve native dizinler esas alınır; branch adındaki "expo" Expo altyapısı olduğu anlamına gelmez).
+- `mobile/`: React Native CLI ve `mobile/expo-pilot/`: Expo uygulaması. Aktif mobil akışın Expo karşılığını da incele.
 - Bunlar aynı işletme ürününün iki istemcisidir. Henüz paylaşılan workspace paketleri yoktur. Mimarilerini yalnızca bu dosya nedeniyle birleştirme.
 - Görevden önce `git status`, aktif branch, ilgili package.json ve mevcut modül servislerini incele. Kullanıcının yerel değişikliklerini koru.
 
@@ -17,7 +17,7 @@
 - Web için `web/AGENTS.md`, `web/WEB_V2.md`, `web/P0_TESTING.md`, `web/REFACTOR_PLAN.md`, `web/BREEDING.md` ve ilgili modül dokümanlarını oku.
 - Mobil için `mobile/MOBILE_V2.md`, `mobile/TEST_V2.md`, `mobile/SCREEN_STANDARDS.md` ve ilgili testleri oku.
 - Web'deki önceki 'mobil kapsam dışı' ifadesi artık ürün genelinde geçerli değil. Web klasörüne özel talimatlar web mimarisini korur; platformlar arası eşitlik ve raporlama için bu kök dosya geçerlidir.
-- Eski dokümanlarda geçen `develop-v2`, `expo-copilot` veya önceki repository adları tarihsel bağlam olabilir; güncel branch ve yol bilgisini Git'ten doğrula.
+- Eski dokümanlarda geçen `develop-v2`, `expo-pilot` veya önceki repository adları tarihsel bağlam olabilir; güncel branch ve yol bilgisini Git'ten doğrula.
 
 ## İş kuralları ve veri güvenliği
 - Açıkça talep edilmeyen iş kurallarını, Firebase proje bağlantılarını, Firestore şemasını, erişim kurallarını, kayıt kimliklerini ve mobil bundle/package ID'lerini değiştirme.
@@ -41,6 +41,6 @@
 - `main` stabil kaynak olarak değerlendirilsin; başka branch politikası otomatik dayatılmasın.
 - GitHub Actions workflow dosyaları repository kökündeki `.github/workflows/` altında olmalıdır. `mobile/.github/workflows/` altındaki dosyaların otomatik çalışacağını varsayma.
 - Geçiş nedeniyle iş akışlarındaki çalışma dizini, path filtreleri, cache lockfile yolu ve branch tetikleyicilerini ayrıca incele.
-- Web Pages için mevcut `web/vite.config.ts` taban yolunun önceki `/bomakvaryumotomasyon/` adresini gösterdiğini dikkate al. Yeni repository adresine geçişi yayın hedefi onaylanmadan otomatik uygulama.
+- Web Pages yalnız test için `/bomakvaryum/`, Expo Pages `/bomakvaryum/mobil/` altında yayınlanır. Production bomakvaryum.com manuel build ve dosya yükleme akışı korunur; Pages dışı Vite base `/` ve çıktı dizinleri değiştirilmez. Expo baseUrl yalnız CI export sırasında ayarlanır; native kimlikler korunur.
 - GitHub Pages, test/production Firebase ve native mobil dağıtım birbirinden ayrı süreçlerdir. Test Firebase dışındaki sistemlere otomatik bağlanma, deploy veya yazma yapma.
 - `npm run dev` ile test Firebase'in kullanıldığını varsayma; ortamı doğrula.

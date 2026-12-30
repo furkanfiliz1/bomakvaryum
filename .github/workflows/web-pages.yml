@@ -1,0 +1,110 @@
+name: Bom Akvaryum - test Pages
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'mobile/**', '.github/workflows/web-pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            mobile/expo-pilot/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: TZ=Europe/Istanbul node --test --test-concurrency=4 tests/*.cjs
+      - run: npm run ts-check
+      - run: npm run lint
+      - name: Build local or shared test
+        env:
+          CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED || 'true' }}
+        run: |
+          if [ "$CLOUD_TEST" = "true" ]; then npm run build-pages-firebase; else npm run build-pages; fi
+      - name: Verify isolated build
+        env:
+          CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED || 'true' }}
+        run: |
+          test -f dist-pages/index.html
+          test -f dist-pages/placement-viewer.html
+          if grep -R -lF 'bomakvaryum-d98d2' dist-pages/assets --include='*.js'; then echo 'Production Firebase in test bundle'; exit 1; fi
+          if [ "$CLOUD_TEST" = "true" ]; then
+            grep -R -lF 'bomakvaryum-test' dist-pages/assets --include='*.js'
+          else
+            if grep -R -lE 'bomakvaryum-test|firestore.googleapis.com|firebaseio.com' dist-pages/assets --include='*.js'; then echo 'Network Firebase in local bundle'; exit 1; fi
+            grep -q "connect-src 'none'" dist-pages/index.html
+          fi
+      - uses: actions/configure-pages@v5
+        id: pages
+      - name: Export Expo pilot for Pages
+        working-directory: mobile/expo-pilot
+        env:
+          PILOT_BASE: ${{ steps.pages.outputs.base_path }}/mobil
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          // The client IDs come only from the existing public test Firebase config.
+          const firebaseSource = fs.readFileSync('../src/config/firebase.ts', 'utf8');
+          const configBody = firebaseSource.match(/const testFirebaseConfig = \{([\s\S]*?)\n\};/)?.[1];
+          const readTest = (field) => configBody?.match(new RegExp("^\\s*" + field + ": '([^']+)'", 'm'))?.[1];
+          const apiKey = readTest('apiKey');
+          const appId = readTest('appId');
+          if (readTest('projectId') !== 'bomakvaryum-test' ||
+              !/^AIza[\w-]+$/.test(apiKey || '') || !/^\d+:\d+:web:[a-f\d]+$/.test(appId || '')) {
+            throw new Error('Expo Pages requires the public bomakvaryum-test Firebase configuration.');
+          }
+          fs.writeFileSync('.env.local', 'EXPO_PUBLIC_BOM_TEST_API_KEY=' + apiKey + '\nEXPO_PUBLIC_BOM_TEST_APP_ID=' + appId + '\n');
+          const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+          config.expo.experiments = { ...config.expo.experiments, baseUrl: process.env.PILOT_BASE };
+          fs.writeFileSync('app.json', JSON.stringify(config));
+          JS
+          npm ci
+          (cd .. && TZ=Europe/Istanbul NODE_PATH="$PWD/expo-pilot/node_modules" node --test --test-concurrency=4 tests-v2/*.cjs)
+          npm run typecheck
+          npm run export:web
+          node <<'JS'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('dist/index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]);
+          if (!scripts.length || scripts.some(url => !url.startsWith(process.env.PILOT_BASE + '/'))) {
+            throw new Error('Expo scripts have an incorrect Pages base path.');
+          }
+          JS
+          if grep -R -lF 'bomakvaryum-d98d2' dist --include='*.js'; then echo 'Production Firebase in Expo bundle'; exit 1; fi
+          grep -R -lF 'bomakvaryum-test' dist --include='*.js'
+          for route in login placement tanks stock cash expenses more records; do
+            mkdir -p "dist/$route"
+            cp dist/index.html "dist/$route/index.html"
+          done
+          mkdir -p ../../web/dist-pages/mobil
+          cp -R dist/. ../../web/dist-pages/mobil/
+          test -f ../../web/dist-pages/index.html
+          test -f ../../web/dist-pages/mobil/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist-pages
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

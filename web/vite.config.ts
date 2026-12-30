@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const pages = mode === 'pages' || mode === 'pages-firebase';
   return {
-    base: pages ? '/bomakvaryumotomasyon/' : '/',
+    base: pages ? '/bomakvaryum/' : '/',
     resolve: {
       alias:
         mode === 'pages'
