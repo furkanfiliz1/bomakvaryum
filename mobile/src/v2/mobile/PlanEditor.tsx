@@ -19,7 +19,10 @@ import {
   extent,
   emptyPlan,
   validatePlan,
-  checkRackCapacity,
+  checkChangedRackCapacities,
+  resizeOutline,
+  duplicateFloor,
+  editOutlineCorner,
   rackGrid,
   appendShelf,
   captureRack,
@@ -29,6 +32,7 @@ import {
   areas,
   removeGeometry,
 } from '../utils/layout';
+import { refreshShelves } from '../utils/shelves';
 import type { Draft, Plan, Zone, Placement } from '../types/layout';
 type Close = { onClose: () => void };
 const author = () => {
@@ -157,13 +161,22 @@ export function Groups({ onClose }: Close) {
 }
 const actions = [
   ['floor', 'Kat ekle'],
+  ['edit-floor', 'Katı düzenle'],
+  ['copy-floor', 'Katı kopyala'],
   ['room', 'Alan ekle'],
+  ['edit-room', 'Alanı düzenle'],
+  ['add-corner', 'Alan köşesi ekle'],
+  ['remove-corner', 'Alan köşesi kaldır'],
   ['rack', 'Set ekle'],
   ['move', 'Seti düzenle'],
   ['copy', 'Seti kopyala'],
   ['shelf', 'Raf ekle'],
+  ['copy-shelf', 'Rafı kopyala'],
   ['tank', 'Tank ekle'],
+  ['edit-tank', 'Tankı düzenle'],
   ['door', 'Kapı ekle'],
+  ['edit-door', 'Kapıyı düzenle'],
+  ['remove-door', 'Kapıyı kaldır'],
   ['remove-rack', 'Seti plandan kaldır'],
   ['remove-tank', 'Tankı plandan kaldır'],
   ['remove-room', 'Alanı plandan kaldır'],
@@ -181,6 +194,10 @@ export function PlanEditor({ onClose }: Close) {
     [room, setRoom] = useState(''),
     [rack, setRack] = useState(''),
     [tank, setTank] = useState(''),
+    [doorId, setDoor] = useState(''),
+    [rackTarget, setRackTarget] = useState(''),
+    [material, setMaterial] = useState<'metal' | 'wood'>('metal'),
+    [sump, setSump] = useState(false),
     [action, setAction] = useState(''),
     [name, setName] = useState(''),
     [prefix, setPrefix] = useState(''),
@@ -229,6 +246,7 @@ export function PlanEditor({ onClose }: Close) {
     a = racks.find((x) => x.id === rack) || racks[0],
     tankOptions = plan.tanks.filter((t) => t.rackId === a?.id),
     selectedTank = tankOptions.find((t) => t.id === tank) || tankOptions[0],
+    door = r?.doors.find(x => x.id === doorId) || r?.doors[0],
     bounds = extent(r?.outline || []);
   const defaults: Record<string, string> = {
     x: '0',
@@ -248,19 +266,46 @@ export function PlanEditor({ onClose }: Close) {
     start: '10',
     width: '80',
     parts: '1',
+    depth: '',
+    warning: '',
+    corner: '1',
   };
   function select(v: string) {
     setAction(v);
     setError('');
-    setName(v === 'move' ? a?.name || '' : '');
-    setPrefix('');
-    setValues(
-      v === 'move' && a
-        ? { x: String(a.x), z: String(a.z), angle: String(a.angle) }
-        : v === 'rack'
-          ? { w: '130', d: '45', x: '100', z: '60' }
-          : {},
-    );
+    const area = v === 'edit-floor' ? f : v === 'edit-room' ? r : undefined;
+    setName(area?.name || (v === 'move' ? a?.name || '' : ''));
+    setPrefix(v === 'move' ? a?.prefix || '' : '');
+    setKind(v === 'edit-room' && r ? r.kind : 'room');
+    setMaterial(v === 'move' && a ? a.material : 'metal');
+    setSump(v === 'move' && a ? a.sump : true);
+    setRackTarget(a?.id || '');
+    const pose = (item: { x: number; z: number; angle: number }) => ({
+      x: String(item.x), z: String(item.z), angle: String(item.angle),
+    });
+    if (area) {
+      const box = extent(area.outline);
+      setValues({ w: String(box.w), d: String(box.d), ...(v === 'edit-room' && r ? { ...pose(r), h: String(r.h) } : {}) });
+    } else if (v === 'move' && a) {
+      setValues({ ...pose(a), w: String(a.w), d: String(a.d) });
+    } else if (v === 'edit-tank' && selectedTank) {
+      setValues({
+        ...pose(selectedTank), level: String(selectedTank.level + 1),
+        tw: String(selectedTank.w), td: String(selectedTank.d), th: String(selectedTank.h),
+        depth: selectedTank.waterDepthCm == null ? '' : String(selectedTank.waterDepthCm),
+        warning: selectedTank.fishWarningLimit == null ? '' : String(selectedTank.fishWarningLimit),
+      });
+    } else if (v === 'edit-door' && door) {
+      setValues({ edge: String(door.edge + 1), start: String(door.start), width: String(door.width) });
+    } else if (v === 'rack') {
+      setValues({ w: '150', d: '50', x: '100', z: '60', each: '1', th: '50' });
+    } else if (v === 'floor') {
+      setName('Kat ' + (plan.floors.length + 1));
+      setValues({ w: '1200', d: '900' });
+    } else {
+      if (v === 'room') setName('Oda ' + (plan.rooms.length + 1));
+      setValues({});
+    }
   }
   function field(k: string, label: string) {
     return (
@@ -278,6 +323,7 @@ export function PlanEditor({ onClose }: Close) {
     try {
       let p: Plan = JSON.parse(JSON.stringify(plan));
       const id = newId();
+      let copiedFloor: string | undefined;
       const n = (k: string, integer = false) =>
         parseNumber(values[k] ?? defaults[k], integer);
       const signed = (k: string) => {
@@ -295,7 +341,12 @@ export function PlanEditor({ onClose }: Close) {
           name: name.trim(),
           outline: rectangle(n('w'), n('d')),
         });
-      else if (action === 'room')
+      else if (action === 'edit-floor') {
+        const item = p.floors.find(x => x.id === f.id)!;
+        Object.assign(item, { name: name.trim(), outline: resizeOutline(item.outline, n('w'), n('d')) });
+      } else if (action === 'copy-floor') {
+        copiedFloor = duplicateFloor(p, f.id, newId);
+      } else if (action === 'room')
         p.rooms.push({
           id,
           name: name.trim(),
@@ -306,7 +357,19 @@ export function PlanEditor({ onClose }: Close) {
           doors: [],
           ...position(),
         });
-      else if (action === 'door')
+      else if (action === 'edit-room') {
+        const item = p.rooms.find(x => x.id === r.id)!;
+        Object.assign(item, { name: name.trim(), kind, h: n('h'), ...position(), outline: resizeOutline(item.outline, n('w'), n('d')) });
+      } else if (action === 'add-corner' || action === 'remove-corner') {
+        const item = p.rooms.find(x => x.id === r.id)!;
+        editOutlineCorner(item, n('corner', true) - 1, action === 'add-corner' ? { x: signed('x'), z: signed('z') } : undefined);
+      } else if (action === 'edit-door' && door) {
+        const item = p.rooms.find(x => x.id === r.id)!.doors.find(x => x.id === door.id)!;
+        Object.assign(item, { edge: n('edge', true) - 1, start: n('start'), width: n('width') });
+      } else if (action === 'remove-door' && door) {
+        const item = p.rooms.find(x => x.id === r.id)!;
+        item.doors = item.doors.filter(x => x.id !== door.id);
+      } else if (action === 'door')
         p.rooms
           .find((x) => x.id === r.id)!
           .doors.push({
@@ -326,8 +389,8 @@ export function PlanEditor({ onClose }: Close) {
           ...position(),
           w: n('w'),
           d: n('d'),
-          sump: false,
-          material: 'metal' as const,
+          sump,
+          material,
           shelfHeights: Array.from(
             { length: levels },
             (_, i) => 10 + i * n('step'),
@@ -335,12 +398,19 @@ export function PlanEditor({ onClose }: Close) {
         };
         p.racks.push(item);
         rackGrid(p, item, n('each', true), n('tw'), n('td'), n('th'), newId);
-      } else if (action === 'move')
+      } else if (action === 'move') {
+        const normalizedPrefix = prefix.trim().toLocaleUpperCase('tr-TR');
+        if (!/^[A-ZÇĞİÖŞÜ0-9]{1,12}$/.test(normalizedPrefix)) throw Error('Geçerli bir önek seçin.');
         Object.assign(p.racks.find((x) => x.id === a.id)!, position(), {
-          name: name.trim(),
+          name: name.trim(), prefix: normalizedPrefix, w: n('w'), d: n('d'), material, sump,
         });
+      }
       else if (action === 'copy') pasteRack(p, captureRack(p, a), r, newId, a);
-      else if (action === 'shelf') appendShelf(p, a.id, newId);
+      else if (action === 'shelf' || action === 'copy-shelf') {
+        const source = action === 'copy-shelf' ? n('level', true) - 1 : undefined;
+        if (source !== undefined && (source < 0 || source >= a.shelfHeights.length)) throw Error('Geçerli raf seçin.');
+        appendShelf(p, a.id, newId, source);
+      }
       else if (action === 'tank') {
         const t: Placement = {
           id,
@@ -357,21 +427,33 @@ export function PlanEditor({ onClose }: Close) {
         };
         autoPlaceTank(p, a, t);
         p.tanks.push(t);
+      } else if (action === 'edit-tank' && selectedTank) {
+        const item = p.tanks.find(t => t.id === selectedTank.id)!;
+        Object.assign(item, position(), {
+          rackId: rackTarget, level: n('level', true) - 1, w: n('tw'), d: n('td'), h: n('th'),
+        });
+        if (values.depth?.trim()) item.waterDepthCm = n('depth');
+        else delete item.waterDepthCm;
+        if (values.warning?.trim()) item.fishWarningLimit = n('warning', true);
+        else delete item.fishWarningLimit;
       } else if (action === 'remove-rack') p = removeGeometry(p, 'rack', a.id);
       else if (action === 'remove-room') p = removeGeometry(p, 'room', r.id);
       else if (action === 'remove-floor') p = removeGeometry(p, 'floor', f.id);
       else if (action === 'remove-tank' && selectedTank)
         p = removeGeometry(p, 'tank', selectedTank.id);
       else throw Error('İşlem seçin.');
+      refreshShelves(p);
       validatePlan(p);
-      p.racks.forEach((x) => checkRackCapacity(p, x));
+      checkChangedRackCapacities(plan, p);
       setUndo([...undo.slice(-9), plan]);
       setDraft({ ...draft, plan: p });
       setSaved(false);
       op.current = newId();
       if (action === 'floor') setFloor(id);
+      if (copiedFloor) setFloor(copiedFloor);
       if (action === 'room') setRoom(id);
       if (action === 'rack') setRack(id);
+      if (action === 'tank') setTank(id);
       select('');
     } catch (e) {
       setError(errorMessage(e));
@@ -498,6 +580,8 @@ export function PlanEditor({ onClose }: Close) {
             }}
           />
         )}
+        {!!tankOptions.length && <Choice label="Akvaryum" value={selectedTank?.id || ''} options={tankOptions.map(t => ({ id: t.id, name: t.code }))} onChange={id => { setTank(id); select(''); }} />}
+        {!!r?.doors.length && <Choice label="Kapı" value={door?.id || ''} options={r.doors.map((item, index) => ({ id: item.id, name: (index + 1) + '. kapı · duvar ' + (item.edge + 1) }))} onChange={id => { setDoor(id); select(''); }} />}
         <Choice
           label="İşlem"
           value={action}
@@ -505,23 +589,25 @@ export function PlanEditor({ onClose }: Close) {
             .filter(
               ([k]) =>
                 k === 'floor' ||
-                (['room', 'remove-floor'].includes(k)
+                (['room', 'edit-floor', 'copy-floor', 'remove-floor'].includes(k)
                   ? f
-                  : ['rack', 'door', 'remove-room'].includes(k)
+                  : ['rack', 'door', 'edit-room', 'add-corner', 'remove-corner', 'remove-room'].includes(k)
                     ? r
-                    : k === 'remove-tank'
-                      ? tankOptions.length
-                      : a),
+                    : ['edit-door', 'remove-door'].includes(k)
+                      ? door
+                      : ['edit-tank', 'remove-tank'].includes(k)
+                        ? tankOptions.length
+                        : a),
             )
             .map(([id, name]) => ({ id, name }))}
           onChange={select}
         />
         {!!action && (
           <Card>
-            {['floor', 'room', 'rack', 'move'].includes(action) && (
+            {['floor', 'edit-floor', 'room', 'edit-room', 'rack', 'move'].includes(action) && (
               <Field label="Ad" value={name} onChangeText={setName} />
             )}
-            {action === 'room' && (
+            {['room', 'edit-room'].includes(action) && (
               <Choice
                 label="Alan türü"
                 value={kind}
@@ -532,28 +618,34 @@ export function PlanEditor({ onClose }: Close) {
                 onChange={(v) => setKind(v as Zone)}
               />
             )}
-            {action === 'rack' && (
+            {['rack', 'move'].includes(action) && (
               <Field
                 label="Tank öneki"
                 value={prefix}
                 onChangeText={setPrefix}
               />
             )}
+            {['rack', 'move'].includes(action) && <>
+              <Choice label="Malzeme" value={material} options={[{ id: 'metal', name: 'Metal' }, { id: 'wood', name: 'Ahşap' }]} onChange={v => setMaterial(v as typeof material)} />
+              <Choice label="Sump" value={sump ? 'yes' : 'no'} options={[{ id: 'yes', name: 'Var' }, { id: 'no', name: 'Yok' }]} onChange={v => setSump(v === 'yes')} />
+            </>}
+            {action === 'edit-tank' && <Choice label="Hedef set" value={rackTarget} options={plan.racks.map(item => ({ id: item.id, name: [plan.rooms.find(room => room.id === item.roomId)?.name, item.name].join(' · ') }))} onChange={setRackTarget} />}
             <View style={ui.row}>
-              {['room', 'rack', 'move'].includes(action) && (
+              {['room', 'edit-room', 'rack', 'move', 'edit-tank', 'add-corner'].includes(action) && (
                 <>
                   {field('x', 'X (cm)')}
                   {field('z', 'Z (cm)')}
-                  {field('angle', 'Açı (°)')}
+                  {action !== 'add-corner' && field('angle', 'Açı (°)')}
                 </>
               )}
-              {['floor', 'room', 'rack'].includes(action) && (
+              {['floor', 'edit-floor', 'room', 'edit-room', 'rack', 'move'].includes(action) && (
                 <>
                   {field('w', 'En (cm)')}
                   {field('d', 'Derinlik (cm)')}
                 </>
               )}
-              {action === 'room' && field('h', 'Yükseklik (cm)')}
+              {['room', 'edit-room'].includes(action) && field('h', 'Yükseklik (cm)')}
+              {['add-corner', 'remove-corner'].includes(action) && field('corner', action === 'add-corner' ? 'Sonrasına eklenecek köşe' : 'Silinecek köşe')}
               {action === 'rack' && (
                 <>
                   {field('levels', 'Raf sayısı')}
@@ -561,7 +653,7 @@ export function PlanEditor({ onClose }: Close) {
                   {field('each', 'Tank / raf')}
                 </>
               )}
-              {['rack', 'tank'].includes(action) && (
+              {['rack', 'tank', 'edit-tank'].includes(action) && (
                 <>
                   {field('tw', 'Tank eni (cm)')}
                   {field('td', 'Tank derinliği')}
@@ -574,7 +666,9 @@ export function PlanEditor({ onClose }: Close) {
                   {field('parts', 'Bölme sayısı')}
                 </>
               )}
-              {action === 'door' && (
+              {['copy-shelf', 'edit-tank'].includes(action) && field('level', 'Raf numarası')}
+              {action === 'edit-tank' && <>{field('depth', 'Su seviyesi (cm)')}{field('warning', 'Adet uyarı eşiği')}</>}
+              {['door', 'edit-door'].includes(action) && (
                 <>
                   {field('edge', 'Duvar sırası')}
                   {field('start', 'Başlangıç (cm)')}
@@ -623,6 +717,7 @@ export function PlanEditor({ onClose }: Close) {
               onPress={() => {
                 setDraft({ ...draft, plan: undo[undo.length - 1] });
                 setUndo(undo.slice(0, -1));
+                setSaved(false);
                 select('');
               }}
             />

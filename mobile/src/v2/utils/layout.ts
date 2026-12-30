@@ -37,6 +37,16 @@ export function extent(pts: Point[]) {
     z = Math.min(...pts.map((p) => p.z));
   return { x, z, w: Math.max(...pts.map((p) => p.x)) - x, d: Math.max(...pts.map((p) => p.z)) - z };
 }
+/** Resize without flattening non-rectangular room outlines or moving the origin. */
+export function resizeOutline(points: Point[], w: number, d: number) {
+  const size = extent(points);
+  if (!Number.isFinite(w) || !Number.isFinite(d) || w <= 0 || d <= 0 || size.w <= 0 || size.d <= 0)
+    throw Error('Alan ölçülerini kontrol edin.');
+  return points.map(pt => ({
+    x: size.x + ((pt.x - size.x) * w) / size.w,
+    z: size.z + ((pt.z - size.z) * d) / size.d,
+  }));
+}
 export function local(p: Point, r: Room, reverse = false) {
   const a = ((r.angle * Math.PI) / 180) * (reverse ? -1 : 1),
     x = p.x - (reverse ? r.x : 0),
