@@ -1092,7 +1092,9 @@ export function BreedingEditor({
               ? 'Kontrol günü'
               : mode === 'count'
                 ? 'Sayım günü'
-                : 'Serbest yüzüş başlangıcı',
+                : mode === 'swim'
+                  ? 'Serbest yüzüş başlangıcı'
+                  : 'İşlem tarihi',
       )
       .meta({
         type: SchemaInputType.date,
