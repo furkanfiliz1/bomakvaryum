@@ -35,8 +35,8 @@
 ## Uygulama ve test
 - Gereksiz yeniden yazım, dependency güncellemesi, Turborepo/pnpm/shared package dönüşümü yapma. Önce mevcut kodu düzelt.
 - Komutları repository kökünde değil, ilgili uygulama klasöründe çalıştır.
-- Web: `cd web && npm ci --legacy-peer-deps`; ardından `TZ=Europe/Istanbul node --test tests/*.cjs`, `npm run ts-check`, `npm run lint`, `npm run build-test`. Gerekirse `npm test -- --run`.
-- Mobil: `cd mobile && npm ci`; ardından `npm run test:v2`, `npm run lint`, `npm test -- --runInBand`. Uygun ortam varsa native Android/iOS derlemesini ve cihaz davranışını ayrıca doğrula.
+- WORKFLOW.md içindeki geçici düşük kredi modu geçerlidir: yeni regresyon testi yazma ve tüm test paketlerini çalıştırma zorunlu değildir. İlgili platformda yalnız gerekli build/tip kontrolü ve değişikliğe yönelik kontrolleri seç. Eski issue ve platform belgelerindeki geniş test yükümlülüğü bu kuralla geçici olarak daraltılmıştır. Mevcut CI ve test kodunu koru.
+- Web: bağımlılıklar gerektiğinde `npm ci --legacy-peer-deps`; temel doğrulama için uygun olduğunda `npm run ts-check` ve `npm run build-test`. Mobil: bağımlılıklar gerektiğinde `npm ci`; aktif mobil uygulamaya uygun derleme ve odaklı kontrol. Tüm test paketleri, geniş lint taraması ve native cihaz testleri her issue'da zorunlu değildir; mevcut zorunlu CI kontrolleri ve kritik veri bütünlüğü doğrulamaları geçerlidir.
 - Eski hatalar ve test engellerini değişiklik kaynaklı regresyonlardan ayır. Çalıştırılmayan testi geçti olarak bildirme.
 - Her görev sonunda web/mobil değişen dosyaları, doğrulanan iş kurallarını, test komutları ve sonuçlarını, açık riskleri, commit/push/deploy durumlarını açıkça belirt.
 
