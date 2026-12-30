@@ -549,3 +549,26 @@ test('size selection during split belongs to the new child batch only', async ()
   assert.equal(state['fryBatches/split-size-op'].grade, 'Piç üstü');
   assert.equal(state['fryMovements/split-size-op'].grade, 'Piç üstü');
 });
+
+
+test('loss entry only subtracts the recorded loss and rejects impossible losses', async () => {
+  const { state, growing, move } = harness();
+  await growing('loss-entry');
+  await move('loss-entry', 'loss-entry-op', 'loss', { quantity: 12, note: 'Gözlenen kayıp' });
+  assert.equal(state['fryBatches/loss-entry'].quantity, 88);
+  assert.equal(state['fryMovements/loss-entry-op'].type, 'loss');
+  assert.equal(state['fryMovements/loss-entry-op'].quantity, 12);
+  await assert.rejects(move('loss-entry', 'loss-invalid', 'loss', { quantity: 1000 }), /yeterli balık yok/);
+  assert.equal(state['fryBatches/loss-entry'].quantity, 88);
+});
+
+test('egg transfer cannot silently introduce an observed fry count', async () => {
+  const { state, service, input, move } = harness();
+  await service.startBatch('egg-transfer', input);
+  await assert.rejects(
+    move('egg-transfer', 'egg-recount', 'transfer', { tankId: 'u', quantity: 70, countKind: 'estimated' }),
+    /Yumurta aşamasında/,
+  );
+  assert.equal(state['fryBatches/egg-transfer'].quantity, null);
+  assert.equal(state['fryBatches/egg-transfer'].tankId, 't');
+});
