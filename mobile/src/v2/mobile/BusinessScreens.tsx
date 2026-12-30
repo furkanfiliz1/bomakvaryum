@@ -20,6 +20,7 @@ import {
 import { errorMessage, parseNumber } from './model';
 import { breedingService, type BatchAction } from '../services/breedingService';
 import { returnColonyPair } from '../services/stockMovementService';
+import { deleteRecords } from '../services/deleteService';
 import { salesService } from '../services/salesService';
 import { ExpenseForm } from './FinanceForms';
 import { collectionService } from '../services/collectionService';
@@ -505,6 +506,23 @@ export function SpawnForm({
     d.pairs.rows,
     d.batches.rows,
   );
+  async function removeBatch() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const failed = await deleteRecords('batch', [batch.id]);
+      const reason = failed.get(batch.id);
+      if (reason) throw Error(reason);
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
   async function submit() {
     if (lock.current) return;
     lock.current = true;
@@ -1006,6 +1024,14 @@ export function FryForm({
       )}
       <Field label="Not" value={note} onChangeText={setNote} />
       {error !== '' && <Text style={ui.error}>{error}</Text>}
+      <Btn
+        alt
+        label="Partiyi sil"
+        disabled={busy || !d.ready}
+        onPress={() => confirmAction('Yavru partisi silinsin mi?', 'Bağlı işlemler varsa silme engellenir.', [
+          { text: 'Vazgeç' }, { text: 'Sil', onPress: removeBatch },
+        ])}
+      />
       <Btn
         label="Kaydet"
         onPress={() =>
@@ -1566,6 +1592,23 @@ export function PairManage({
     .filter(f => f.id)
     .map(f => ({ id: f.id!, name: f.name }));
   const replacing = reason === 'male_replaced' || reason === 'female_replaced';
+  async function removePair() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const failed = await deleteRecords('pair', [pair.id]);
+      const reason = failed.get(pair.id);
+      if (reason) throw Error(reason);
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
   async function save() {
     if (lock.current) return;
     lock.current = true;
@@ -1679,6 +1722,14 @@ export function PairManage({
           <Text style={ui.muted}>
             {pair.isActive ? 'Aktif' : 'Kapalı · ' + (pair.endedOn || '')}
           </Text>
+          <Btn
+            alt
+            label="Çifti sil"
+            disabled={busy || !d.ready}
+            onPress={() => confirmAction('Çift silinsin mi?', 'Yumurta, yavru veya stok bağlantısı varsa silme engellenir.', [
+              { text: 'Vazgeç' }, { text: 'Sil', onPress: removePair },
+            ])}
+          />
           <Btn
             label="Eşleşme geçmişini getir"
             alt
