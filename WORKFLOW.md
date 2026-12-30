@@ -40,3 +40,11 @@ Her issue yalnızca web/mobil eşitliği veya teknik refactor değildir. Mevcut 
   - DURDU / DEVAM GEREKİYOR: Araç, erişim, süre veya başka engel; son tamamlanan adım, kalan işler ve devam etmek için gereken işlem.
 - Birden fazla issue varsa her birinin durumunu ayrı göster. Kısmen tamamlanan işi tamamlandı olarak işaretleme.
 - Devam için yeni kullanıcı mesajı gerekiyorsa bunu açıkça söyle. Otomatik takip gerçekten kurulmadıkça kendiliğinden geri dönüş vaat etme.
+
+## Sohbet üzerinden geliştirme (yerel bilgisayar zorunlu değil)
+- Kullanıcı ChatGPT sohbetinden geliştirmeyi tercih eder; bilgisayar başında olması gerekmez. Codex, VS Code veya yerel terminale geçişi varsayılan çözüm olarak dayatma.
+- Yerel clone veya terminal erişimi yoksa mevcut GitHub araçlarıyla kaynak kodu oku, ilgili dosyaları düzenle, yetkili branch'e commit et ve mevcut CI/test dağıtım mekanizmalarını kullan. Değişiklikleri tutarlı ve küçük gruplar halinde yap; mevcut kodu ve diğer çalışmaların değişikliklerini koru.
+- Yerel test veya cihaz erişiminin olmaması tek başına geliştirmeyi durdurma gerekçesi değildir. GitHub Actions ile yapılabilen doğrulamaları gerçekleştir, sonuçlarını incele ve hataları düzelt. Çalıştırılmayan yerel/cihaz testlerini açıkça ayır.
+- Bir adım gerçekten yapılamıyorsa diğer güvenli ve bağımsız adımlara devam et. Yalnızca mevcut araçlarla aşılamayan somut engel, kritik karar veya güvenli doğrulama eksikliği ilgili adımı durdurabilir. Gerekli olmayan ek erişim isteme.
+- Codex veya yerel çalışma ortamını ancak kullanıcı isterse ya da belirli bir zorunlu adım mevcut araçlarla gerçekleştirilemiyorsa alternatif olarak belirt; bunu yapılabilir işlerin yerine koyma.
+- Mevcut test teslim yetkisi ve veri güvenliği kuralları geçerlidir. Başarısız veya doğrulanmamış değişiklikleri stabil branch'e birleştirme ya da güvenli olmayan dağıtım yapma. Manuel kabul testi gerekiyorsa kullanıcıya kısa kontrol listesi bırak.
