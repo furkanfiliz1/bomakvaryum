@@ -506,23 +506,6 @@ export function SpawnForm({
     d.pairs.rows,
     d.batches.rows,
   );
-  async function removeBatch() {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      const failed = await deleteRecords('batch', [batch.id]);
-      const reason = failed.get(batch.id);
-      if (reason) throw Error(reason);
-      onClose();
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
   async function submit() {
     if (lock.current) return;
     lock.current = true;
@@ -831,6 +814,23 @@ export function FryForm({
           d.pairs.rows,
           d.batches.rows,
         );
+  async function removeBatch() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const failed = await deleteRecords('batch', [batch.id]);
+      const reason = failed.get(batch.id);
+      if (reason) throw Error(reason);
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
   async function submit() {
     if (lock.current) return;
     lock.current = true;
