@@ -1112,7 +1112,7 @@ export function BreedingEditor({
     quantity: fields.number
       .nullable()
       .label(
-        mode === 'spawn' ? 'Yumurta adedi (isteğe bağlı)' : mode === 'count' ? 'Güncel toplam yavru adedi' : 'Adet',
+        mode === 'spawn' ? 'Yumurta adedi (isteğe bağlı)' : mode === 'count' ? 'Güncel toplam yavru adedi' : mode === 'transfer' ? 'Taşıma sonrası adet (isteğe bağlı)' : 'Adet',
       )
       .meta({
         visible: [
