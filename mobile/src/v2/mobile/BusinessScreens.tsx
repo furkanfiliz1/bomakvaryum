@@ -448,6 +448,7 @@ export function ProductionScreen({
               <Text style={ui.text}>
                 {b.fishTypeName} ·{' '}
                 {b.stage === 'eggs' ? 'Yumurta' : batchCount(b)}
+                {b.grade ? ' · ' + gradeLabel(b.grade) : ''}
               </Text>
               <Text style={ui.muted}>{displayDate(b.eggCollectedOn)}</Text>
               <View style={ui.row}>
@@ -980,7 +981,7 @@ export function FryForm({
       )}
       {needsCount && (!check || kind !== 'unknown') && (
         <Field
-          label={check ? 'Adet (isteğe bağlı)' : 'Adet'}
+          label={check ? 'Adet (isteğe bağlı)' : action === 'transfer' ? 'Taşıma sonrası adet (isteğe bağlı)' : 'Adet'}
           value={qty}
           onChangeText={setQty}
           keyboardType="number-pad"
