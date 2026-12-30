@@ -11,6 +11,15 @@
 - Küçük teknik kararları kendin ver. İş kuralı, veri kaybı, güvenlik veya çakışan değişiklik gibi kritik belirsizliklerde kullanıcıya sor. Bağımsız işleri sürdür.
 - Gereksiz PR veya branch süreci dayatma; mevcut repo politikası ve açık izinler geçerlidir.
 
+## Platform içi tasarım ve bileşen mimarisi (her ekran için zorunlu)
+Web ↔ mobil işlevsel eşitliğine ek olarak web ↔ web ve mobil ↔ mobil tutarlılığını da kontrol et. Aynı işlemi iki platformda sunmak, ekranların kendi platformlarında doğru tasarlandığı anlamına gelmez. Bu kontrol yalnızca DESIGN issue'larına bırakılmaz; ekranla ilgili her issue'nun kabul kriteridir.
+- Önce ilgili platformun ekran standartlarını, mevcut ortak bileşenlerini ve iyi çalışan benzer ekranlarını incele. İncelenen ekranın sayfa iskeleti, başlık/aksiyon alanı, liste/tablo/kart yapısı, arama ve filtre alanı, sıralama/sayfalama (gerektiğinde), form/modal, işlem menüsü, durum göstergeleri, yükleniyor/boş/hata durumları, tipografi, boşluklar, renk ve etiketlerini bu referanslarla karşılaştır.
+- Aynı platformdaki benzer ekranlarda ortak bileşen ve davranışları tekrar kullan. Özellikle liste ve filtrelerde ayrı ayrı özel UI, stil ve filtre mantığı yazma; mevcut bileşenleri, tokenları, hook'ları ve yardımcıları tercih et. Eksik bir ortak bileşen varsa mevcut mimariye uygun, somut tekrar kullanım ihtiyacı olan küçük bir ortaklaştırma yap. İş kuralları ve platform bağımsız kod için uygun ortaklaştırmayı değerlendir; React DOM ve React Native UI kodunu zorla birleştirme.
+- Web ve mobilde filtrelerin anlamı, varsayılanları, temizleme davranışı ve sonuçları tutarlı olmalı; ekran yerleşimi cihaz ve kullanım bağlamına göre farklı olabilir. Yerleşim planı ve dashboard gibi özel ekranları gereksiz yere standart listeye dönüştürme.
+- Mevcut standarttan ayrılan kapsam içi ekranları, işlevlerini koruyarak doğrudan düzelt; yalnızca göstermelik renk değişikliği yapma. Büyük mimari değişiklik veya iş akışı değişikliği gerektiriyorsa kullanıcıyla değerlendir.
+- Örnek: İş takibi (#10) web ekranının başlık, arama, liste, filtre, durum ve satır işlemleri stok/çift/yavru gibi mevcut benzer web ekranlarıyla karşılaştırılmalı; mobilde de kendi platform standartlarına uymalı. İş takibindeki farklı tasarımı eşitlik adına mobilde kopyalama. Liste/arama/filtre standardının genel kapsamı #13 ile koordine edilmeli.
+- Kabul ve teslim raporunda web ↔ web, mobil ↔ mobil ve web ↔ mobil kontrollerini, referans alınan ekran/bileşenleri, düzeltilen sapmaları ve varsa gerekçeli istisnaları ayrı belirt. Uygulanabilir olan bu kontrol yapılmadan ekran issue'sunu tamamlandı sayma.
+
 ## Ürün değerlendirme ve sadeleştirme
 Her issue yalnızca web/mobil eşitliği veya teknik refactor değildir. Mevcut ekranları ve gerçek üretimhane iş akışını beş açıdan değerlendir: işlevsel eşitlik, ortak kod, sadeleştirme, kullanılabilirlik ve yeni özellik fırsatları.
 
