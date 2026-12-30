@@ -1,5 +1,9 @@
 # Bom Akvaryum — Agent çalışma kuralları
 
+## Issue çalışma akışı
+- Her issue görevinden önce kökteki [WORKFLOW.md](WORKFLOW.md) dosyasını oku ve uygula.
+- Kullanıcının issue uygulama talebi, WORKFLOW.md kapsamındaki test teslimi için sürekli yetkidir; production ve canlı veri işlemleri hariçtir.
+
 ## Repository yapısı
 - `web/`: React + TypeScript + Vite uygulaması.
 - `mobile/`: React Native CLI ve `mobile/expo-pilot/`: Expo uygulaması. Aktif mobil akışın Expo karşılığını da incele.
@@ -37,7 +41,7 @@
 - Her görev sonunda web/mobil değişen dosyaları, doğrulanan iş kurallarını, test komutları ve sonuçlarını, açık riskleri, commit/push/deploy durumlarını açıkça belirt.
 
 ## Git, CI ve dağıtım
-- Kullanıcının açık izni olmadan commit, push, merge, release veya deploy yapma.
+- Kullanıcının açık izni veya WORKFLOW.md kapsamındaki sürekli test teslim yetkisi olmadan commit, push, merge, release veya deploy yapma. Production ve native mağaza yayını için ayrıca açık izin gerekir.
 - `main` stabil kaynak olarak değerlendirilsin; başka branch politikası otomatik dayatılmasın.
 - GitHub Actions workflow dosyaları repository kökündeki `.github/workflows/` altında olmalıdır. `mobile/.github/workflows/` altındaki dosyaların otomatik çalışacağını varsayma.
 - Geçiş nedeniyle iş akışlarındaki çalışma dizini, path filtreleri, cache lockfile yolu ve branch tetikleyicilerini ayrıca incele.
