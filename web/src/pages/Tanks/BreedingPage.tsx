@@ -1,4 +1,6 @@
 import { ColonyReturnDialog } from './ColonyReturnDialog';
+import { pairOccupancy } from '../../utils/layoutOccupancy';
+import { fryOccupancy } from '../../utils/tankRisk';
 import { VisualTarget } from '../../components/shared/VisualTarget';
 import { useMediaQuery } from '@mui/material';
 import { UnassignedFryDialog } from './UnassignedFryDialog';
@@ -966,6 +968,8 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
       </Workspace>
       {intakeOpen && (
         <UnassignedFryDialog
+          tanks={data.availableTanks}
+          occupancy={[...data.stocks, ...pairOccupancy(data.pairs), ...fryOccupancy(data.openBatches)]}
           tankOptions={fryTankOptions(data.availableTanks, data.stocks, data.pairs, data.openBatches)}
           fishes={data.fishes}
           close={() => setIntakeOpen(false)}
@@ -1491,11 +1495,13 @@ export function BreedingEditor({
             belirleyerek yeni stok açabilirsin. Net/tahmini sayım niteliği korunur.
           </Alert>
         )}
-        {(fryTargets || mode === 'stock') && (
+        {!saving && (pairFields || fryTargets || mode === 'stock') && (
           <VisualTarget
             tanks={data.availableTanks}
             options={fryTargets ?? locations(data.availableTanks)}
-            stepByStep={mode === 'spawn'}
+            occupancy={[...data.stocks, ...pairOccupancy(data.pairs), ...fryOccupancy(data.openBatches)]}
+            initiallyOpen={!pairFields}
+            stepByStep
             value={String(form.watch('tankId') || '')}
             onChange={(id) => form.setValue('tankId', id, { shouldDirty: true, shouldValidate: true })}
             source={source?.tankId ? source.tankId + '|' + (source.sectionId || 'main') : undefined}

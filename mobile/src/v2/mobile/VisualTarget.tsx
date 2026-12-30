@@ -69,6 +69,7 @@ export function VisualTargetPicker({
       : undefined;
   const selected = options.find(o => o.id === value);
   function choose(id: string) {
+    if (!options.some(o => o.id === id)) return;
     onChange(id);
     setOpen(false);
   }

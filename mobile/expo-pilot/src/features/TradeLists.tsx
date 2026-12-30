@@ -1,3 +1,5 @@
+import { VisualTarget } from '../../../src/v2/mobile/VisualTarget';
+import { stockTargetKey, stockTargetOptions } from '../../../src/v2/utils/targetGeometry';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
@@ -254,6 +256,7 @@ function SaleCart({
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [adding, setAdding] = useState(!!initialStock);
   const [stockId, setStockId] = useState(initialStock || '');
+  const [targetKey, setTargetKey] = useState('');
   const [qty, setQty] = useState('');
   const [gift, setGift] = useState('');
   const [price, setPrice] = useState('');
@@ -294,6 +297,9 @@ function SaleCart({
     cartStockAvailable(row, d.current.tanks),
   );
   const stock = stocks.find((row) => row.id === stockId);
+  const targetOptions = stockTargetOptions(stocks, d.current.tanks);
+  const activeTarget = targetOptions.some((o) => o.id === targetKey) ? targetKey : '';
+  const visibleStocks = activeTarget ? stocks.filter((row) => stockTargetKey(row, d.current.tanks) === activeTarget) : stocks;
   const initialPrice = stock?.estimatedPrice;
   useEffect(() => {
     if (initialStock && stockId === initialStock && initialPrice != null)
@@ -388,10 +394,18 @@ function SaleCart({
       {!!error && <Notice warning>{error}</Notice>}
       {adding ? (
         <>
+          {!busy && <VisualTarget options={targetOptions} value={activeTarget} initiallyOpen={false} stepByStep onChange={(id) => {
+            setTargetKey(id);
+            if (stock && stockTargetKey(stock, d.current.tanks) !== id) {
+              setStockId('');
+              setPrice('');
+            }
+          }} />}
+          {!!activeTarget && <Button outline disabled={busy} onPress={() => setTargetKey('')}>Tüm tankları göster</Button>}
           <Choice
             label="Tank ve stok"
             value={stockId}
-            options={stocks.map((row) => ({
+            options={visibleStocks.map((row) => ({
               id: row.id!,
               name:
                 locationName(
@@ -474,6 +488,7 @@ function SaleCart({
               outline
               onPress={() => {
                 setStockId('');
+                setTargetKey('');
                 setQty('');
                 setGift('');
                 setPrice('');

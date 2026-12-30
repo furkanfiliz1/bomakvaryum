@@ -653,6 +653,7 @@ export function PairForm({ onClose }: { onClose: () => void }) {
   }
   return (
     <Dialog title="Damızlık çift ekle" onClose={onClose} busy={busy}>
+      {!busy && <VisualTarget options={tanks} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
       <Choice
         label="Boş tank / bölüm"
         options={tanks}
@@ -1769,6 +1770,7 @@ export function PairManage({
           {action === 'edit' && (
             <>
               <Field label="Çift kodu" value={code} onChangeText={setCode} />
+              {!busy && <VisualTarget options={options} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
               <Choice
                 label="Tank"
                 value={target}
@@ -1812,6 +1814,7 @@ export function PairManage({
                     options={fish}
                     onChange={setReplacement}
                   />
+                  {!busy && <VisualTarget options={options} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
                   <Choice
                     label="Tank"
                     value={target}

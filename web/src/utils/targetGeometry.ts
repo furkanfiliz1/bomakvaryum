@@ -1,6 +1,6 @@
 import type { Plan, Room, Rack } from '../types/layout';
 import type { Tank, TankStock } from '../types/tank';
-import { partitions, locationName } from './partitions';
+import { partitions, locationName, resolveSection } from './partitions';
 export function targetRoomBounds(room: Room) {
   const xs = room.outline.map((p) => p.x),
     zs = room.outline.map((p) => p.z);
@@ -37,4 +37,23 @@ export function targetFront(plan: Plan, rack: Rack, tanks: Tank[], options: { id
     });
   });
   return { height, parts };
+}
+
+/** Resolve an eligible stock to its current physical partition, including merged legacy slots. */
+export function stockTargetKey(stock: TankStock, tanks: Tank[]) {
+  const tank = tanks.find(t => t.id === stock.tankId && t.isActive);
+  const part = tank && resolveSection(tank, stock.sectionId);
+  return tank && part ? tank.id + '|' + part.id : '';
+}
+
+/** Callers pass only stocks eligible for the operation; never select a stock implicitly. */
+export function stockTargetOptions(stocks: TankStock[], tanks: Tank[]) {
+  const options = new Map<string, { id: string; name: string }>();
+  for (const stock of stocks) {
+    const id = stockTargetKey(stock, tanks);
+    if (!id || options.has(id)) continue;
+    const tank = tanks.find(t => t.id === stock.tankId);
+    options.set(id, { id, name: locationName(tank, stock.sectionId) });
+  }
+  return [...options.values()];
 }

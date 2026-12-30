@@ -1,3 +1,4 @@
+import { VisualTarget } from './VisualTarget';
 import React, { useState, useRef, useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { useDataV2, operationId } from './data';
@@ -51,6 +52,7 @@ export function Intake({ onClose }: Close) {
       setBusy(false);
     }
   }
+  const targets = fryTankOptions(d.current.tanks, d.current.stocks, d.pairs.rows, d.batches.rows);
   return (
     <Dialog title="Çiftsiz yavru girişi" onClose={onClose} busy={busy}>
       <Choice
@@ -62,17 +64,13 @@ export function Intake({ onClose }: Close) {
         ]}
         onChange={(v) => setKind(v as typeof kind)}
       />
+      {!busy && <VisualTarget options={targets} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
       <Choice
         label="Tank"
         value={target}
         options={[
           { id: '', name: 'Henüz atanmadı' },
-          ...fryTankOptions(
-            d.current.tanks,
-            d.current.stocks,
-            d.pairs.rows,
-            d.batches.rows,
-          ),
+          ...targets,
         ]}
         onChange={setTarget}
       />

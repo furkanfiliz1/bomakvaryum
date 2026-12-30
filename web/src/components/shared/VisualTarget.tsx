@@ -32,6 +32,7 @@ export function VisualTarget({
   const [roomId, setRoom] = useState('');
   const [rackId, setRack] = useState('');
   useEffect(() => {
+    if (!open || plan || failed) return;
     let alive = true;
     getLayout()
       .then((p) => {
@@ -46,7 +47,7 @@ export function VisualTarget({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [open, plan, failed]);
   const sourceTank = plan?.tanks.find((t) => t.id === destination(source || value).tankId);
   const sourceRack = plan?.racks.find((r) => r.id === sourceTank?.rackId);
   const sourceRoom = plan?.rooms.find((r) => r.id === sourceRack?.roomId);
@@ -58,6 +59,7 @@ export function VisualTarget({
   const front = plan && rack ? targetFront(plan, rack, tanks, options, occupancy) : undefined;
   const selected = options.find((o) => o.id === value);
   function choose(id: string) {
+    if (!options.some((option) => option.id === id)) return;
     onChange(id);
     setOpen(false);
   }

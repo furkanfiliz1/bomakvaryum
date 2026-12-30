@@ -432,6 +432,7 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
                       value={key}
                       onChange={setKey}
                       source={source.tankId + '|' + (source.sectionId || 'main')}
+                      occupancy={[...stocks, ...occupancy]}
                       initiallyOpen={sameSection}
                     />
                   </div>
@@ -534,7 +535,10 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
                         value={l.qty}
                         onChange={(e) => update({ qty: e.target.value })}
                       />
-                      <SearchSelect label="Hedef" options={options} value={l.key} onChange={(key) => update({ key })} />
+                      <div>
+                        <SearchSelect label="Hedef" options={options} value={l.key} onChange={(key) => update({ key })} />
+                        {!busy && <VisualTarget tanks={tanks} options={options} value={l.key} onChange={(key) => update({ key })} occupancy={[...stocks, ...occupancy]} initiallyOpen={false} stepByStep />}
+                      </div>
                       <label>
                         <input
                           type="checkbox"
