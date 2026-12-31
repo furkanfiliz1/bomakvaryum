@@ -457,7 +457,7 @@ export function ProductionScreen({
               <View style={ui.row}>
                 <Btn alt label="Geçmiş" onPress={() => setHistory(b)} />
                 <Btn
-                  label="İşlem"
+                  label={canReopenFailedHatch(b) ? 'Yavru partisini geri aç' : 'İşlem'}
                   alt
                   disabled={
                     !d.ready ||
@@ -696,23 +696,21 @@ export function FryForm({
     !batch.sourceBatchIds?.length;
   const [action, setAction] = useState<BatchAction>(
     initial ??
-      (batch.stage === 'closed'
-        ? batch.growoutCheckpoint
-          ? 'correctGrowout'
-          : 'correctCheck'
-        : canCheck
-          ? 'check'
-          : 'count'),
+      (canReopenFailedHatch(batch)
+        ? 'reopenHatch'
+        : batch.stage === 'closed'
+          ? batch.growoutCheckpoint ? 'correctGrowout' : 'correctCheck'
+          : canCheck ? 'check' : 'count'),
   );
   const [date, setDate] = useState(calendarDay(new Date()));
   const initialMeasurement = action === 'correctCheck' ? effectiveFirstCheck(batch)
     : action === 'correctGrowout' ? batch.growoutCorrection || batch.growoutCheckpoint : batch;
   const [qty, setQty] = useState(
-    initial === 'transfer' || initial === 'loss' || initialMeasurement?.quantity == null
+    initial === 'transfer' || initial === 'loss' || action === 'reopenHatch' || initialMeasurement?.quantity == null
       ? '' : String(initialMeasurement.quantity),
   );
   const [kind, setKind] = useState<CountKind>(
-    initialMeasurement?.countKind === 'exact' ? 'exact' : 'estimated',
+    action !== 'reopenHatch' && initialMeasurement?.countKind === 'exact' ? 'exact' : 'estimated',
   );
   const [outcome, setOutcome] = useState(
     action === 'correctCheck' ? effectiveFirstCheck(batch)?.outcome || 'swimming' : batch.freeSwimmingOn ? 'swimming' : 'pending',
