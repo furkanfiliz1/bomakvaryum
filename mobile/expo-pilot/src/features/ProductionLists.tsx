@@ -15,6 +15,7 @@ import { errorMessage } from '../../../src/v2/mobile/model';
 import { productionTaskService } from '../../../src/v2/services/productionTaskService';
 import {
   batchCount,
+  canReopenFailedHatch,
   productionTasks,
   visibleProductionTasks,
 } from '../../../src/v2/utils/breeding';
@@ -355,7 +356,7 @@ export function FryList({
           return actionable
             ? [
                 {
-                  label: 'Parti işlemi',
+                  label: canReopenFailedHatch(batch) ? 'Yavru partisini geri aç' : 'Parti işlemi',
                   icon: 'edit-2',
                   onPress: () => setEditing(batch),
                 },
@@ -413,7 +414,7 @@ export function FryList({
                   setSelected(undefined);
                 }}
               >
-                Parti işlemleri
+                {canReopenFailedHatch(selected) ? 'Yavru partisini geri aç' : 'Parti işlemleri'}
               </Button>
             )}
           <RemoveAction
