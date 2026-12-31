@@ -31,7 +31,7 @@ import {
   GrowoutCheckpoint,
 } from '../types/breeding';
 import { calendarDay, periodBounds } from '../utils/reportPeriod';
-import { validDay, wholeQuantity, isTrial, daysSince } from '../utils/breeding';
+import { validDay, wholeQuantity, isTrial, daysSince, needsGrowout } from '../utils/breeding';
 
 const ref = (name: string, id: string) => doc(db, name, id);
 const fresh = (name: string) => doc(collection(db, name)).id;
@@ -545,10 +545,11 @@ export const breedingService = {
           update.countKind = 'exact';
         }
         if (input.outcome === 'swimming') {
-          if (quantity === 0) throw Error('Çıktı için pozitif adet girin veya adedi boş bırakın.');
+          if (quantity === 0 || (batch.stage === 'eggs' && quantity == null)) throw Error('Çıktı için pozitif yavru adedi girin.');
           update.freeSwimmingOn = batch.freeSwimmingOn || input.date;
           // Retain the recorded swimming date instead of fabricating a new one.
           update.stage = 'growing';
+          if (!batch.grade) update.grade = 'Piç';
           if (quantity != null && batch.quantity == null) {
             update.quantity = quantity;
             update.countKind = kind as CountKind;
@@ -597,7 +598,7 @@ export const breedingService = {
       const n = ['count', 'loss', 'split', 'stock'].includes(input.type)
         ? wholeQuantity(input.quantity, input.type === 'count')
         : undefined;
-      if (input.type === 'split' && input.grade && !grades.includes(input.grade))
+      if (['transfer', 'split'].includes(input.type) && input.grade && !grades.includes(input.grade))
         throw Error('Geçerli boy grubu seçin.');
       if (input.type === 'grade') {
         if (!input.grade || !grades.includes(input.grade)) throw Error('Geçerli yavru boyu seçin.');
@@ -622,6 +623,18 @@ export const breedingService = {
         update.quantity = wholeQuantity(input.quantity, true);
         update.countKind = input.countKind;
       }
+      const growoutTransfer = ['transfer', 'split'].includes(input.type) && needsGrowout(batch, input.date);
+      const destinationGrade = input.grade || (growoutTransfer ? 'Sırtlanmış' : undefined);
+      // The physical transfer is itself the first growout measurement. No second
+      // form or duplicate movement is required. Unknown counts stay unknown.
+      const growoutMeasurement = (quantity: number | null, countKind: CountKind): GrowoutCheckpoint | undefined =>
+        growoutTransfer && batch.pairId && input.tankId && quantity != null && quantity > 0 &&
+        countKind !== 'unknown' ? {
+          operationId, date: input.date, quantity, countKind, note: input.note,
+          pairId: batch.pairId, pairCode: batch.pairCode, spawnEventId: batch.spawnEventId,
+          eggCollectedOn: batch.eggCollectedOn, freeSwimmingOn: batch.freeSwimmingOn,
+          sourceTankId: batch.tankId, tankId: input.tankId,
+        } : undefined;
       if (input.type === 'transfer' || input.type === 'split') {
         if (!input.tankId) throw new Error('Farklı bir hedef tank seçin.');
         await tankExists(tx, input.tankId, input.sectionId);
@@ -633,6 +646,16 @@ export const breedingService = {
         if (input.type === 'transfer') {
           update.tankId = input.tankId;
           update.sectionId = input.sectionId || 'main';
+          if (destinationGrade) {
+            if (batch.stage === 'eggs') throw Error('Yumurta aşamasında yavru boyu seçilemez.');
+            update.grade = destinationGrade;
+          }
+          if (growoutTransfer) {
+            update.growoutTransferredOn = input.date;
+            update.productionReleased = true;
+            const measurement = growoutMeasurement(update.quantity ?? batch.quantity, update.countKind ?? batch.countKind);
+            if (measurement) update.growoutCheckpoint = measurement;
+          }
         } else if (batch.stage === 'eggs') throw new Error('Yumurta aşamasında boylama yapılamaz.');
       }
       if (input.type === 'swim') {
@@ -800,6 +823,7 @@ export const breedingService = {
         const child = { ...batch };
         delete child.growoutCheckpoint;
         delete child.growoutCorrection;
+        const measurement = growoutMeasurement(n!, batch.countKind);
         tx.set(ref('fryBatches', childId), {
           ...child,
           id: childId,
@@ -807,7 +831,9 @@ export const breedingService = {
           tankId: input.tankId,
           sectionId: input.sectionId || 'main',
           quantity: n,
-          ...(input.grade ? { grade: input.grade } : {}),
+          ...(destinationGrade ? { grade: destinationGrade } : {}),
+          ...(growoutTransfer ? { growoutTransferredOn: input.date, productionReleased: true } : {}),
+          ...(measurement ? { growoutCheckpoint: measurement } : {}),
           eggQuantity: null,
           eggCountKind: 'unknown',
           notes: input.note,
@@ -835,7 +861,17 @@ export const breedingService = {
         ...(correcting ? { previousCheckpoint, correctedCheckpoint } : {}),
         ...(n !== undefined ? { quantity: n } : input.type === 'transfer' && input.quantity != null ? { quantity: update.quantity } : {}),
         ...(input.countKind ? { countKind: input.countKind } : {}),
-        ...(['grade', 'split'].includes(input.type) && input.grade ? { grade: input.grade } : {}),
+        ...(['grade', 'transfer', 'split'].includes(input.type) && destinationGrade ? { grade: destinationGrade } : {}),
+        ...(['count', 'loss', 'grade', 'transfer', 'split'].includes(input.type) ? {
+          previousQuantity: batch.quantity ?? null,
+          previousCountKind: batch.countKind,
+          previousGrade: batch.grade || null,
+          sourceTankId: batch.tankId ?? null,
+          sourceSectionId: batch.sectionId || 'main',
+          resultingQuantity: update.quantity ?? batch.quantity ?? null,
+          resultingCountKind: update.countKind ?? batch.countKind,
+          resultingGrade: update.grade ?? batch.grade ?? null,
+        } : {}),
         ...(input.type === 'transfer' && batch.eggCollectedOn && !batch.mixedAges && !batch.ageUncertain && daysSince(batch.eggCollectedOn, input.date) != null && daysSince(batch.eggCollectedOn, input.date)! >= 0 ? { ageDays: daysSince(batch.eggCollectedOn, input.date) } : {}),
         ...(input.type === 'transfer' && (batch.mixedAges || batch.ageUncertain) ? { ageUncertain: true } : {}),
         ...(input.tankId ? { tankId: input.tankId, sectionId: input.sectionId || 'main' } : {}),
@@ -851,5 +887,6 @@ export const breedingService = {
     });
   },
 };
+
 
 

@@ -93,6 +93,7 @@ export interface FryBatch {
   firstCheckCorrection?: FryCheck;
   growoutCorrection?: GrowoutCheckpoint;
   productionReleased?: boolean;
+  growoutTransferredOn?: string;
   countKind: CountKind;
   grade?: string;
   stage: FryStage;
@@ -116,6 +117,14 @@ export interface SpawnEvent {
   quantity?: number;
 }
 export interface FryMovement {
+  previousQuantity?: number | null;
+  previousCountKind?: CountKind;
+  previousGrade?: string | null;
+  sourceTankId?: string | null;
+  sourceSectionId?: string;
+  resultingQuantity?: number | null;
+  resultingCountKind?: CountKind;
+  resultingGrade?: string | null;
   ageDays?: number;
   ageUncertain?: boolean;
   timingWarning?: boolean;
@@ -143,3 +152,4 @@ export interface ProductionTaskState {
   note: string;
   updatedAt?: Timestamp;
 }
+

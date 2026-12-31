@@ -685,7 +685,7 @@ export function FryForm({
 }: {
   batch: FryBatch;
   onClose: () => void;
-  initial?: 'transfer' | 'check';
+  initial?: 'transfer' | 'check' | 'count' | 'grade' | 'loss';
 }) {
   const d = useDataV2();
   const canCheck =
@@ -707,7 +707,7 @@ export function FryForm({
   );
   const [date, setDate] = useState(calendarDay(new Date()));
   const [qty, setQty] = useState(
-    initial === 'transfer' ? '' : batch.quantity != null ? String(batch.quantity) : '',
+    initial === 'transfer' || initial === 'loss' ? '' : batch.quantity != null ? String(batch.quantity) : '',
   );
   const [kind, setKind] = useState<CountKind>(
     batch.countKind === 'exact' ? 'exact' : 'estimated',
@@ -717,7 +717,7 @@ export function FryForm({
   );
   const [note, setNote] = useState('');
   const [target, setTarget] = useState('');
-  const [grade, setGrade] = useState(batch.grade || 'Piç');
+  const [grade, setGrade] = useState(initial === 'transfer' ? '' : batch.grade || 'Piç');
   const [price, setPrice] = useState('0');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -782,7 +782,7 @@ export function FryForm({
             ? [{ id: 'ready', name: 'Hazır işaretle' }]
             : []),
           ...(!batch.quantity ? [{ id: 'close', name: 'Partiyi kapat' }] : []),
-          ...(canCheck ? [{ id: 'check', name: 'İlk kontrol' }] : []),
+          ...(canCheck ? [{ id: 'check', name: 'Çıktı / çıkmadı' }] : []),
           { id: 'count', name: 'Sayım' },
           { id: 'transfer', name: 'Tank değiştir' },
           { id: 'grade', name: 'Yavru boyunu değiştir' },
@@ -847,14 +847,14 @@ export function FryForm({
         ...(countKindNeeded
           ? { countKind: check && !qty.trim() ? 'unknown' : kind }
           : {}),
-        ...(needsCount && (!check || (kind !== 'unknown' && qty.trim()))
+        ...(needsCount && (check ? outcome === 'swimming' && kind !== 'unknown' && qty.trim() : action !== 'transfer' || qty.trim())
           ? { quantity: parseNumber(qty, true) }
           : {}),
         ...(check
           ? { outcome: outcome as 'swimming' | 'failed' | 'pending' }
           : {}),
         ...(needsTarget ? destination(target) : {}),
-        ...(['stock', 'grade', 'split'].includes(action) ? { grade } : {}),
+        ...(['stock', 'grade', 'split', 'transfer'].includes(action) && grade ? { grade } : {}),
         ...(action === 'stock' ? { price: parseNumber(price) } : {}),
         note,
       });
@@ -879,6 +879,7 @@ export function FryForm({
         options={options}
         onChange={v => {
           setAction(v as BatchAction);
+          setGrade(['transfer', 'split'].includes(v) ? '' : batch.grade || 'Piç');
           if (v !== 'check' && kind === 'unknown') setKind('estimated');
           if (v.startsWith('correct')) {
             setQty('');
@@ -993,25 +994,25 @@ export function FryForm({
           label="Sayım"
           value={kind}
           options={Object.entries(countLabels)
-            .filter(([id]) => check || id !== 'unknown')
+            .filter(([id]) => (check && batch.stage !== 'eggs') || id !== 'unknown')
             .map(([id, name]) => ({ id, name }))}
           onChange={v => setKind(v as CountKind)}
         />
       )}
       {needsCount && (!check || kind !== 'unknown') && (
         <Field
-          label={check ? 'Adet (isteğe bağlı)' : action === 'transfer' ? 'Taşıma sonrası adet (isteğe bağlı)' : 'Adet'}
+          label={check ? 'Yavru adedi' : action === 'transfer' ? 'Taşıma sonrası adet (isteğe bağlı)' : 'Adet'}
           value={qty}
           onChangeText={setQty}
           keyboardType="number-pad"
         />
       )}
-      {['stock', 'grade', 'split'].includes(action) && (
+      {(['stock', 'grade', 'split'].includes(action) || (action === 'transfer' && batch.stage !== 'eggs')) && (
         <>
           <Choice
             label={action === 'split' ? 'Ayrılan grubun boyu' : 'Boy'}
             value={grade}
-            options={grades.map(g => ({ id: g, name: gradeLabel(g) }))}
+            options={[...(['transfer', 'split'].includes(action) ? [{ id: '', name: 'Otomatik / mevcut boy' }] : []), ...grades.map(g => ({ id: g, name: gradeLabel(g) }))]}
             onChange={setGrade}
           />
           {action === 'stock' && <Field
@@ -1849,3 +1850,4 @@ export function PairManage({
     </Dialog>
   );
 }
+

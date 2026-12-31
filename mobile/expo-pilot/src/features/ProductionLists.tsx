@@ -9,6 +9,7 @@ import {
   SpawnForm,
   FryForm,
 } from '../../../src/v2/mobile/BusinessScreens';
+import { PairProductionPanel } from '../../../src/v2/mobile/PairProductionPanel';
 import { Intake, FryHistory } from '../../../src/v2/mobile/FryExtras';
 import { errorMessage } from '../../../src/v2/mobile/model';
 import { productionTaskService } from '../../../src/v2/services/productionTaskService';
@@ -155,6 +156,7 @@ export function PairsList({
                 .at(-1),
             )}
           />
+          <PairProductionPanel key={selected.id} pairId={selected.id} />
           {selected.isActive && d.ready && (
             <Button
               onPress={() => {
@@ -453,6 +455,7 @@ export function TasksList() {
   );
   const [id, setId] = useState('');
   const [check, setCheck] = useState<FryBatch>();
+  const [taskAction, setTaskAction] = useState<'check' | 'transfer'>('check');
   const [note, setNote] = useState('');
   const [until, setUntil] = useState('');
   const [error, setError] = useState('');
@@ -533,7 +536,7 @@ export function TasksList() {
                 const batch = d.batches.rows.find(
                   (row) => row.id === task.batchId,
                 );
-                if (batch) setCheck(batch);
+                if (batch) { setTaskAction(task.action || 'check'); setCheck(batch); }
                 else
                   router.navigate({
                     pathname: '/records',
@@ -559,7 +562,7 @@ export function TasksList() {
                 (row) => row.id === current.batchId,
               );
               setId('');
-              if (batch) setCheck(batch);
+              if (batch) { setTaskAction(current.action || 'check'); setCheck(batch); }
               else
                 router.navigate({
                   pathname: '/records',
@@ -569,7 +572,7 @@ export function TasksList() {
                 });
             }}
           >
-            {current.kind === 'check' ? 'Çıktı / çıkmadı' : 'Çiftlere git'}
+            {current.action === 'transfer' ? 'Yavru taşı' : current.kind === 'check' ? 'Çıktı / çıkmadı' : 'Çiftlere git'}
           </Button>
           {current.trialDay !== 40 && (
             <>
@@ -594,7 +597,7 @@ export function TasksList() {
       )}
       {check && (
         <FryForm
-          initial="check"
+          initial={taskAction}
           batch={check}
           onClose={() => setCheck(undefined)}
         />
@@ -602,3 +605,4 @@ export function TasksList() {
     </>
   );
 }
+

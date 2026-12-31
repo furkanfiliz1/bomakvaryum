@@ -6,8 +6,8 @@ import { Btn, Card, Choice, Dialog, Field, ui } from './ui';
 import { errorMessage, parseNumber } from './model';
 import { breedingService } from '../services/breedingService';
 import type { FryBatch, FryMovement, CountKind } from '../types/breeding';
-import { countLabels, daysSince } from '../utils/breeding';
-import { destination, fryTankOptions, gradeLabel } from '../utils/partitions';
+import { batchCount, countLabels, daysSince } from '../utils/breeding';
+import { destination, fryTankOptions, gradeLabel, locationName } from '../utils/partitions';
 import { displayDate } from '../utils/reportPeriod';
 type Close = { onClose: () => void };
 const blank = () => ({
@@ -154,6 +154,7 @@ const names: Record<string, string> = {
   intake: 'Yavru girişi',
 };
 export function FryHistory({ batch, onClose }: Close & { batch: FryBatch }) {
+  const { current } = useDataV2();
   const [rows, setRows] = useState<FryMovement[]>(),
     [error, setError] = useState('');
   useEffect(() => {
@@ -192,6 +193,16 @@ export function FryHistory({ batch, onClose }: Close & { batch: FryBatch }) {
               </Text>
             )}
             {!!r.grade && <Text style={ui.muted}>{gradeLabel(r.grade)}</Text>}
+            {r.previousQuantity !== undefined && r.resultingQuantity !== undefined &&
+              (r.previousQuantity !== r.resultingQuantity || r.previousCountKind !== r.resultingCountKind) && (
+                <Text style={ui.muted}>Sayım: {batchCount({ quantity: r.previousQuantity, countKind: r.previousCountKind || 'unknown' })} → {batchCount({ quantity: r.resultingQuantity, countKind: r.resultingCountKind || 'unknown' })}</Text>
+              )}
+            {r.resultingGrade && r.previousGrade !== r.resultingGrade && (
+              <Text style={ui.muted}>Boy: {gradeLabel(r.previousGrade || undefined) || 'Belirtilmedi'} → {gradeLabel(r.resultingGrade)}</Text>
+            )}
+            {r.tankId && (
+              <Text style={ui.muted}>{r.sourceTankId ? locationName(current.tanks.find(t => t.id === r.sourceTankId), r.sourceSectionId) + ' → ' : ''}{locationName(current.tanks.find(t => t.id === r.tankId), r.sectionId)}</Text>
+            )}
             {!!r.note && <Text style={ui.muted}>{r.note}</Text>}
           </Card>
         ))
@@ -199,3 +210,4 @@ export function FryHistory({ batch, onClose }: Close & { batch: FryBatch }) {
     </Dialog>
   );
 }
+
