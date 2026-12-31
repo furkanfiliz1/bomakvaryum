@@ -15,6 +15,7 @@ export const grades = [
   'Piç',
   'Karışık boy',
 ];
+export const fryGrades = [...grades.slice(0, -1).reverse(), 'Karışık boy'];
 // Existing grade keys are part of stock IDs and price dictionaries; rename only the display label.
 export function gradeLabel(grade?: string) {
   return grade === 'Piç' ? 'Yeni yavru' : grade === 'Piç üstü' ? 'Yavru' : grade || '';

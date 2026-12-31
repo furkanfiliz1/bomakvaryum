@@ -6,7 +6,7 @@ import { Btn, Card, Choice, Dialog, Field, ui } from './ui';
 import { errorMessage, parseNumber } from './model';
 import { breedingService } from '../services/breedingService';
 import type { FryBatch, FryCheck, FryMovement, CountKind } from '../types/breeding';
-import { batchCount, countLabels, fryMovementAge, hatchOutcomeLabels } from '../utils/breeding';
+import { batchCount, countLabels, fryMovementSummary, fryMovementAge, hatchOutcomeLabels } from '../utils/breeding';
 import { destination, fryTankOptions, gradeLabel, locationName } from '../utils/partitions';
 import { displayDate } from '../utils/reportPeriod';
 type Close = { onClose: () => void };
@@ -172,6 +172,7 @@ export function FryHistory({ batch, onClose }: Close & { batch: FryBatch }) {
       active = false;
     };
   }, [batch.id]);
+  const summary = rows && fryMovementSummary(rows);
   return (
     <Dialog title={batch.fishTypeName + ' · Geçmiş'} onClose={onClose}>
       {!!error ? (
@@ -181,7 +182,18 @@ export function FryHistory({ batch, onClose }: Close & { batch: FryBatch }) {
       ) : !rows.length ? (
         <Text style={ui.muted}>Hareket yok.</Text>
       ) : (
-        rows.map((r) => (
+        <>
+        {summary && (
+          <Card>
+            <Text style={ui.label}>Parti hareket özeti</Text>
+            <Text style={ui.muted}>
+              Kayıp · {summary.lossExact} net / ≈ {summary.lossEstimated} tahmini
+              {summary.lossUnclassified > 0 && ' · Sayım türü kayıtsız ' + summary.lossUnclassified}
+            </Text>
+            <Text style={ui.muted}>Sayım kayıtları ve aktarımda yeniden sayım · {summary.countChanges} · Taşıma / bölme · {summary.transfers}</Text>
+          </Card>
+        )}
+        {rows.map((r) => (
           <Card key={r.id}>
             <View style={ui.between}>
               <Text style={ui.label}>{names[r.type] || r.type}</Text>
@@ -213,7 +225,8 @@ export function FryHistory({ batch, onClose }: Close & { batch: FryBatch }) {
             )}
             {!!r.note && <Text style={ui.muted}>{r.note}</Text>}
           </Card>
-        ))
+        ))}
+        </>
       )}
     </Dialog>
   );

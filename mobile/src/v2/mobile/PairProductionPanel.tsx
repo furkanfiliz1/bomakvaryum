@@ -3,13 +3,25 @@ import { Text } from 'react-native';
 import type { SpawnEvent } from '../types/breeding';
 import { breedingService } from '../services/breedingService';
 import { batchCount, hatchOutcomeLabels, pairHatchSummary, pairPerformance } from '../utils/breeding';
-import { displayDate } from '../utils/reportPeriod';
+import { displayDate, reportYears } from '../utils/reportPeriod';
 import { activeBatchDetails, pairProduction } from '../utils/pairProduction';
 import { useDataV2 } from './data';
-import { Btn, Card, ui } from './ui';
+import { Btn, Card, Choice, ui } from './ui';
+
+const periods = [
+  { id: '', name: 'Tüm dönemler' },
+  ...reportYears().flatMap((year) => [
+    { id: String(year), name: String(year) },
+    ...Array.from({ length: 12 }, (_, index) => {
+      const month = String(index + 1).padStart(2, '0');
+      return { id: year + '-' + month, name: month + '/' + year };
+    }),
+  ]),
+];
 
 export function PairProductionPanel({ pairId }: { pairId: string }) {
   const { batches, pairs, view } = useDataV2();
+  const [period, setPeriod] = useState('');
   const [events, setEvents] = useState<SpawnEvent[]>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -22,27 +34,31 @@ export function PairProductionPanel({ pairId }: { pairId: string }) {
   }, [pairId, retry]);
   const { active, eggs } = pairProduction(pairId, batches.rows, events || []);
   const pair = pairs.rows.find((p) => p.id === pairId);
-  const summary = pairHatchSummary(pairId, batches.rows, pair);
-  const metrics = pairPerformance(pairId, batches.rows, '', pair);
+  const summary = pairHatchSummary(pairId, batches.rows, pair, period);
+  const metrics = pairPerformance(pairId, batches.rows, period, pair);
   return (
     <>
       {batches.ready && pairs.ready && (
         <Card>
-          <Text style={ui.label}>Çift değerlendirmesi · Tüm dönemler</Text>
+          <Text style={ui.label}>Çift değerlendirmesi</Text>
+          <Choice label="Analiz dönemi" value={period} options={periods} onChange={setPeriod} />
           <Text style={ui.label}>
             Çıkım başarısı: {summary.rate == null ? '—' : `${summary.hatched}/${summary.resolved} (%${summary.rate})`}
-            {summary.status && ' · ' + summary.status}
           </Text>
+          {!!summary.status && <Text style={ui.muted}>İnceleme durumu · {summary.status}</Text>}
           <Text style={ui.muted}>Son 3 parti: {summary.recent.map((outcome) => hatchOutcomeLabels[outcome]).join(' → ') || '—'}</Text>
           <Text style={ui.muted}>
             Son çıkım: {summary.latestHatch ? `${batchCount(summary.latestHatch)} · ${displayDate(summary.latestHatch.date)}` : '—'}
           </Text>
           <Text style={ui.muted}>Son yumurta: {summary.lastEgg ? displayDate(summary.lastEgg) : '—'}</Text>
+          <Text style={ui.muted}>{metrics.swimming} çıktı · {metrics.failed} çıkmadı · {metrics.pending} bekliyor</Text>
+          <Text style={ui.muted}>Çıkım adedi · {metrics.hatchExact} net / ≈ {metrics.hatchEstimated} tahmini</Text>
+          <Text style={ui.muted}>Büyütmeye çıkan · {metrics.exact} net / ≈ {metrics.estimated} tahmini</Text>
+          <Text style={ui.muted}>
+            {metrics.growoutCount} büyütme ölçümü · Serbest yüzüşten büyütmeye {metrics.minAge == null ? '—' : `${metrics.minAge}–${metrics.maxAge} gün`}
+          </Text>
         </Card>
       )}
-      <Text style={ui.label}>Çıkım sonuçları</Text>
-      <Text style={ui.muted}>{metrics.swimming} çıktı · {metrics.failed} çıkmadı · {metrics.pending} bekliyor</Text>
-      <Text style={ui.muted}>Çıkım adedi: {metrics.hatchExact} net / ≈ {metrics.hatchEstimated} tahmini</Text>
       <Text style={ui.label}>Aktif yumurta ve yavrular</Text>
       {!active.length && <Text style={ui.muted}>Aktif parti yok.</Text>}
       {active.map((batch) => {

@@ -521,3 +521,9 @@ Web ve mobil Yavru Takibi işlem menüsünden, Çıkmadı nedeniyle kapanmış k
 - Web ve Expo V2'de mevcut veya yeni satış stokuna aktarım, sayım niteliğini ve kaynak parti bağını korur.
 - Bölme hareketi kaynak ve hedef parti geçmişinde görünür. Birleştirme ve satış stoku hareketlerinde önceki ve sonraki adet ile gerçek hedef konumu kaydedilir.
 - Test kabulünde kısmi bölme, farklı sayım türleriyle birleştirme, satışa hazır ve kısmi stok aktarımını iki istemci arasında doğrulayın.
+
+## İş takibi, üretim analizleri ve yavru boyu formu (#10, #11, #45)
+
+- İş takibi, web'de ortak başlık/filtre/tablo ve Expo'da ortak kart listesi üzerinden aynı görev durumlarını ve seçenekleri kullanır. Erteleme ve yeniden açma mevcut işlem servisine bağlıdır.
+- Çift değerlendirmesinde dönem, çıkım ve büyütme ölçümleri iki ekranda aynı kurallara dayanır. Parti hareket özeti kaybı, sayımı ve transferi ayrı gösterir.
+- Tank detayındaki yavru boyu işleminde tarih kısayolları, takvim ve üretim sırasına göre boy seçimi pilotu uygulanır. Sonraki form geçişleri #45 ve #60 kapsamında izlenir.

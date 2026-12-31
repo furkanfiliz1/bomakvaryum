@@ -18,6 +18,10 @@ export function displayDate(value: CalendarValue) {
   return calendarDay(value).split('-').reverse().join('.') || '—';
 }
 
+export function shiftDay(day: string, days: number) {
+  return calendarDay(new Date(Date.parse(day + 'T12:00:00+03:00') + days * 86400000));
+}
+
 export function reportYears(current = Number(calendarDay(new Date()).slice(0, 4))) {
   const last = Math.max(2026, current);
   return Array.from({ length: last - 2023 + 1 }, (_, index) => last - index);

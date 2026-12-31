@@ -1,3 +1,4 @@
+import { DateCalendar } from '../../../src/v2/mobile/DateCalendar';
 import { returnColonyPair } from '../../../src/v2/services/stockMovementService';
 import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
@@ -17,11 +18,15 @@ import {
   batchCount,
   canReopenFailedHatch,
   productionTasks,
-  visibleProductionTasks,
+  matchesProductionTaskStatus,
+  productionTaskFilters,
+  productionTaskKinds,
+  productionTaskStatus,
+  productionTaskStatusLabels,
 } from '../../../src/v2/utils/breeding';
 import { locationName } from '../../../src/v2/utils/partitions';
-import { calendarDay, displayDate } from '../../../src/v2/utils/reportPeriod';
-import type { BreedingPair, FryBatch } from '../../../src/v2/types/breeding';
+import { calendarDay, displayDate, shiftDay } from '../../../src/v2/utils/reportPeriod';
+import type { BreedingPair, FryBatch, ProductionTaskState } from '../../../src/v2/types/breeding';
 import { Dialog, Field } from '../components/BusinessFormUI';
 import { RecordList, SummaryLine } from '../components/RecordList';
 import { RemoveAction } from '../components/RemoveAction';
@@ -39,8 +44,9 @@ const tankAddress = (
 
 export function PairsList({
   spawnId,
+  reviewId,
   onShortcutClose,
-}: { spawnId?: string; onShortcutClose?: () => void } = {}) {
+}: { spawnId?: string; reviewId?: string; onShortcutClose?: () => void } = {}) {
   const d = useDataV2();
   const [form, setForm] = useState(false);
   const [returnPair, setReturnPair] = useState<BreedingPair>();
@@ -51,15 +57,16 @@ export function PairsList({
   const [selected, setSelected] = useState<BreedingPair>();
   const [editing, setEditing] = useState<BreedingPair>();
   const [spawn, setSpawn] = useState<BreedingPair>();
-  const [shortcut, setShortcut] = useState(spawnId);
+  const [shortcut, setShortcut] = useState(spawnId || reviewId);
   const target = d.pairs.rows.find(
-    (item) => item.id === shortcut && item.isActive,
+    (item) => item.id === shortcut && (reviewId || item.isActive),
   );
   useEffect(() => {
     if (!d.ready || !shortcut) return;
     setShortcut(undefined);
-    if (target) setSpawn(target);
-  }, [d.ready, shortcut, target]);
+    if (target && reviewId) setSelected(target);
+    else if (target) setSpawn(target);
+  }, [d.ready, shortcut, target, reviewId]);
   const rows = d.pairs.rows
     .map((p) => ({
       id: p.id,
@@ -449,161 +456,156 @@ export function TasksList() {
   const d = useDataV2();
   const router = useRouter();
   const today = calendarDay(new Date());
-  const tasks = visibleProductionTasks(
-    productionTasks(d.batches.rows, d.pairs.rows, today),
-    d.taskStates.rows,
-    today,
-  );
+  const tomorrow = shiftDay(today, 1);
+  const tasks = productionTasks(d.batches.rows, d.pairs.rows, today);
+  const states = new Map(d.taskStates.rows.map((state) => [state.taskId, state]));
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const batches = new Map(d.batches.rows.map((batch) => [batch.id, batch]));
+  const pairs = new Map(d.pairs.rows.map((pair) => [pair.id, pair]));
   const [id, setId] = useState('');
+  const [change, setChange] = useState<ProductionTaskState['status']>();
   const [check, setCheck] = useState<FryBatch>();
   const [taskAction, setTaskAction] = useState<'check' | 'transfer'>('check');
   const [note, setNote] = useState('');
-  const [until, setUntil] = useState('');
+  const [until, setUntil] = useState(tomorrow);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const op = useRef('');
-  const current = tasks.find((task) => task.id === id);
-  const ready = d.ready && d.taskStates.ready;
-  async function apply(status: 'done' | 'snoozed') {
-    if (!current || lock.current) return;
-    setBusy(true);
+  const current = byId.get(id);
+  const currentState = current && states.get(current.id);
+  const ready = d.ready && d.batches.ready && d.pairs.ready && d.taskStates.ready;
+  const taskStatus = (task: (typeof tasks)[number]) => productionTaskStatus(task, states.get(task.id), today);
+  const actionLabel = (task: (typeof tasks)[number]) =>
+    task.action === 'transfer' ? 'Yavru taşı' : task.kind === 'check' ? 'Sonucu gir' : 'Çifti aç';
+
+  function openTask(task: (typeof tasks)[number]) {
+    const batch = task.batchId ? batches.get(task.batchId) : undefined;
+    setId('');
+    setChange(undefined);
+    if (batch) {
+      setTaskAction(task.action || 'check');
+      setCheck(batch);
+    } else if (task.pairId) {
+      router.navigate({ pathname: '/records', params: { screen: 'pairs', reviewPair: task.pairId } });
+    }
+  }
+
+  function startChange(status: ProductionTaskState['status']) {
+    setChange(status);
+    setCalendarOpen(false);
+    setNote('');
+    setUntil(currentState?.until && currentState.until > today ? currentState.until : tomorrow);
+    setError('');
+    op.current = operationId();
+  }
+
+  async function apply() {
+    if (!current || !change || lock.current) return;
     lock.current = true;
+    setBusy(true);
+    setError('');
     try {
-      await productionTaskService.update(
-        current,
-        status,
-        status === 'snoozed' ? until : null,
-        note,
-        op.current,
-      );
+      await productionTaskService.update(current, change, change === 'snoozed' ? until : null, note, op.current);
       setId('');
+      setChange(undefined);
     } catch (issue) {
       setError(errorMessage(issue));
     } finally {
-      lock.current = false;
       setBusy(false);
+      lock.current = false;
     }
   }
+
   return (
     <>
       <RecordList
         title="İş takibi"
-        searchLabel="Görev veya tank ara"
-        rows={
-          ready
-            ? tasks.map((task) => {
-                const batch = d.batches.rows.find(
-                  (row) => row.id === task.batchId,
-                );
-                return {
-                  id: task.id,
-                  title: task.label,
-                  subtitle: batch
-                    ? tankAddress(
-                        d.current.tanks,
-                        batch.tankId,
-                        batch.sectionId,
-                      )
-                    : task.pairCode,
-                  value: task.overdue
-                    ? 'Gecikmiş'
-                    : task.age == null
-                      ? ''
-                      : task.age + ' gün',
-                  status: task.kind,
-                  tone: task.overdue ? 'warning' : 'neutral',
-                };
-              })
-            : []
-        }
+        searchLabel="Görev, tank veya çift ara"
+        rows={ready ? tasks.map((task) => {
+          const batch = task.batchId ? batches.get(task.batchId) : undefined;
+          const pair = task.pairId ? pairs.get(task.pairId) : undefined;
+          const state = states.get(task.id);
+          const status = taskStatus(task);
+          const tank = batch || pair;
+          const address = tankAddress(d.current.tanks, tank?.tankId, tank?.sectionId);
+          return {
+            id: task.id,
+            title: task.label,
+            subtitle: batch?.sourceTankLabel ? batch.sourceTankLabel + ' → ' + address : address,
+            search: task.pairCode,
+            value: productionTaskStatusLabels[status],
+            detail: [
+              status === 'snoozed' ? displayDate(state?.until) : task.age == null ? '' : task.age + ' gün',
+              state?.note,
+            ].filter(Boolean).join(' · '),
+            status,
+            tone: status === 'overdue' || status === 'decision' ? 'warning' : 'neutral',
+            tags: { kind: task.kind },
+          };
+        }) : []}
         primary={{
-          label: 'İş türü',
-          options: [
-            { id: 'check', name: 'Yavru kontrolü' },
-            { id: 'review', name: 'Çift kontrolü' },
-          ],
+          label: 'Görev durumu',
+          initial: 'active',
+          options: productionTaskFilters,
+          matches: (row, value) => matchesProductionTaskStatus(row.status as keyof typeof productionTaskStatusLabels, value),
         }}
+        filters={[{ key: 'kind', label: 'İş türü', options: productionTaskKinds }]}
+        showClear
         loading={!ready}
-        error={d.error || d.taskStates.error}
-        rowActions={(id) => {
-          const task = tasks.find((item) => item.id === id);
-          if (!task) return [];
-          return [
-            {
-              label: 'Kontrol',
-              icon: 'check-circle',
-              onPress: () => {
-                const batch = d.batches.rows.find(
-                  (row) => row.id === task.batchId,
-                );
-                if (batch) { setTaskAction(task.action || 'check'); setCheck(batch); }
-                else
-                  router.navigate({
-                    pathname: '/records',
-                    params: { screen: task.kind === 'check' ? 'fry' : 'pairs' },
-                  });
-              },
-            },
-          ];
+        error={d.error || d.batches.error || d.pairs.error || d.taskStates.error}
+        rowActions={(taskId) => {
+          const task = byId.get(taskId);
+          return task ? [{ label: actionLabel(task), icon: 'check-circle', onPress: () => openTask(task) }] : [];
         }}
-        open={(id) => {
-          setId(id);
-          setNote('');
-          setUntil('');
-          setError('');
-          op.current = operationId();
-        }}
+        open={(taskId) => { setId(taskId); setChange(undefined); }}
       />
       {current && (
-        <Dialog title={current.label} onClose={() => setId('')} busy={busy}>
-          <Button
-            onPress={() => {
-              const batch = d.batches.rows.find(
-                (row) => row.id === current.batchId,
-              );
-              setId('');
-              if (batch) { setTaskAction(current.action || 'check'); setCheck(batch); }
-              else
-                router.navigate({
-                  pathname: '/records',
-                  params: {
-                    screen: current.kind === 'check' ? 'fry' : 'pairs',
-                  },
-                });
-            }}
-          >
-            {current.action === 'transfer' ? 'Yavru taşı' : current.kind === 'check' ? 'Çıktı / çıkmadı' : 'Çiftlere git'}
-          </Button>
-          {current.trialDay !== 40 && (
+        <Dialog
+          title={change === 'snoozed' ? 'İşi ertele' : change === 'done' ? 'İncelemeyi tamamla' : change === 'open' ? 'İşi yeniden aç' : current.label}
+          onClose={() => { if (calendarOpen) setCalendarOpen(false); else { setId(''); setChange(undefined); } }}
+          busy={busy}
+        >
+          {calendarOpen ? (
+            <DateCalendar value={until} min={tomorrow}
+              onSelect={(day) => { setUntil(day); setCalendarOpen(false); }}
+              onClose={() => setCalendarOpen(false)} />
+          ) : change ? (
             <>
-              <Field label="Not" value={note} onChangeText={setNote} />
-              <Field
-                label="Erteleme tarihi (YYYY-AA-GG)"
-                value={until}
-                onChangeText={setUntil}
-              />
+              {change === 'snoozed' && (
+                <>
+                  <Text style={styles.label}>Tekrar gösterilecek gün · {displayDate(until)}</Text>
+                  <Button outline onPress={() => setUntil(tomorrow)}>Yarın</Button>
+                  <Button outline onPress={() => setCalendarOpen(true)}>Takvimden seç</Button>
+                </>
+              )}
+              <Field label="Açıklama" value={note} onChangeText={setNote} />
               {!!error && <Notice warning>{error}</Notice>}
-              <Button disabled={busy} outline onPress={() => apply('snoozed')}>
-                Ertele
-              </Button>
-              {current.kind === 'review' && (
-                <Button disabled={busy} onPress={() => apply('done')}>
-                  Kontrol tamamlandı
-                </Button>
+              <Button disabled={busy} onPress={apply}>Kaydet</Button>
+              <Button disabled={busy} outline onPress={() => setChange(undefined)}>Vazgeç</Button>
+            </>
+          ) : (
+            <>
+              <Text style={styles.label}>{productionTaskStatusLabels[taskStatus(current)]}</Text>
+              {taskStatus(current) === 'snoozed' && <Text style={styles.muted}>Tekrar gösterilecek gün · {displayDate(currentState?.until)}</Text>}
+              {!!currentState?.note && <Text style={styles.muted}>{currentState.note}</Text>}
+              <Button onPress={() => openTask(current)}>{actionLabel(current)}</Button>
+              {current.trialDay !== 40 && (
+                <>
+                  <Button outline onPress={() => startChange('snoozed')}>Ertele</Button>
+                  {current.kind === 'review' && <Button outline onPress={() => startChange('done')}>İncelemeyi tamamla</Button>}
+                  {(taskStatus(current) === 'done' || taskStatus(current) === 'snoozed') &&
+                    <Button outline onPress={() => startChange('open')}>Yeniden aç</Button>}
+                </>
               )}
             </>
           )}
         </Dialog>
       )}
       {check && (
-        <FryForm
-          initial={taskAction}
-          batch={check}
-          onClose={() => setCheck(undefined)}
-        />
+        <FryForm initial={taskAction} batch={check} onClose={() => setCheck(undefined)} />
       )}
     </>
   );
 }
-
