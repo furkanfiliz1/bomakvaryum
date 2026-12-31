@@ -5,8 +5,8 @@ import { useDataV2, operationId } from './data';
 import { Btn, Card, Choice, Dialog, Field, ui } from './ui';
 import { errorMessage, parseNumber } from './model';
 import { breedingService } from '../services/breedingService';
-import type { FryBatch, FryMovement, CountKind } from '../types/breeding';
-import { batchCount, countLabels, daysSince } from '../utils/breeding';
+import type { FryBatch, FryCheck, FryMovement, CountKind } from '../types/breeding';
+import { batchCount, countLabels, daysSince, hatchOutcomeLabels } from '../utils/breeding';
 import { destination, fryTankOptions, gradeLabel, locationName } from '../utils/partitions';
 import { displayDate } from '../utils/reportPeriod';
 type Close = { onClose: () => void };
@@ -190,6 +190,13 @@ export function FryHistory({ batch, onClose }: Close & { batch: FryBatch }) {
               <Text style={ui.text}>
                 {r.countKind === 'estimated' ? '≈ ' : ''}
                 {r.quantity} adet
+              </Text>
+            )}
+            {r.previousCheckpoint && r.correctedCheckpoint && (
+              <Text style={ui.muted}>
+                {'outcome' in r.previousCheckpoint ? hatchOutcomeLabels[(r.previousCheckpoint as FryCheck).outcome] + ' · ' : ''}
+                {batchCount(r.previousCheckpoint)} → {'outcome' in r.correctedCheckpoint ? hatchOutcomeLabels[(r.correctedCheckpoint as FryCheck).outcome] + ' · ' : ''}
+                {batchCount(r.correctedCheckpoint)}
               </Text>
             )}
             {!!r.grade && <Text style={ui.muted}>{gradeLabel(r.grade)}</Text>}

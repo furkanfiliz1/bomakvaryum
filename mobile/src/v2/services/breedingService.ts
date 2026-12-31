@@ -500,17 +500,22 @@ export const breedingService = {
           input.type === 'correctCheck'
             ? batch.firstCheckCorrection || batch.firstCheck
             : batch.growoutCorrection || batch.growoutCheckpoint;
-        if (
-          !previousCheckpoint ||
-          (input.type === 'correctCheck' && (batch.parentBatchId || batch.firstCheck?.outcome !== 'swimming'))
-        )
-          throw Error('Düzeltilecek kaynak sayım ölçümü bulunamadı.');
-        if (!['exact', 'estimated'].includes(input.countKind || '')) throw Error('Net veya tahmini sayım seçin.');
+        if (!previousCheckpoint || (input.type === 'correctCheck' && batch.parentBatchId))
+          throw Error('Düzeltilecek kaynak ölçüm bulunamadı.');
+
+        const originalOutcome = 'outcome' in previousCheckpoint ? previousCheckpoint.outcome : undefined;
+        const outcome = input.type === 'correctCheck' ? input.outcome ?? originalOutcome : undefined;
+        if (input.type === 'correctCheck' && outcome !== 'swimming' && outcome !== 'failed')
+          throw Error('Çıktı veya Çıkmadı sonucunu seçin.');
+        if (outcome !== 'failed' && !['exact', 'estimated'].includes(input.countKind || ''))
+          throw Error('Net veya tahmini sayım seçin.');
+
         correctedCheckpoint = {
           ...previousCheckpoint,
           operationId,
-          quantity: wholeQuantity(input.quantity, true),
-          countKind: input.countKind!,
+          quantity: outcome === 'failed' ? null : wholeQuantity(input.quantity, input.type !== 'correctCheck' || outcome === originalOutcome),
+          countKind: outcome === 'failed' ? 'unknown' : input.countKind!,
+          ...(outcome ? { outcome } : {}),
           note: input.note.trim(),
         };
         if (input.type === 'correctCheck') update.firstCheckCorrection = correctedCheckpoint as FryCheck;
