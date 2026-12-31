@@ -1,5 +1,5 @@
 import { calendarDay } from './reportPeriod';
-import type { BreedingPair, CountKind, FryBatch, FryMovement, SpawnEvent } from '../types/breeding';
+import type { BreedingPair, CountKind, FryBatch, FryMovement, ProductionTaskState, SpawnEvent } from '../types/breeding';
 export const countLabels: Record<CountKind, string> = { unknown: 'Sayılmadı', estimated: 'Tahmini', exact: 'Net' };
 export function batchCount(batch: Pick<FryBatch, 'quantity' | 'countKind'>) {
   return batch.countKind === 'unknown' || batch.quantity == null
@@ -87,15 +87,16 @@ const needsPairReview = (recent: FryBatch[]) =>
 
 export const hatchOutcomeLabels = { swimming: 'Çıktı', failed: 'Çıkmadı', pending: 'Bekliyor' };
 
-export function pairHatchSummary(pairId: string, batches: FryBatch[], pair?: BreedingPair) {
-  const roots = pairEggBatches(pairId, batches, '', pair);
+export function pairHatchSummary(pairId: string, batches: FryBatch[], pair?: BreedingPair, period = '') {
+  const roots = pairEggBatches(pairId, batches, period, pair);
   const recent = recentEggs(roots);
   const hatched = roots.filter((batch) => hatchOutcome(batch) === 'swimming');
   const resolved = roots.filter((batch) => hatchOutcome(batch) !== 'pending').length;
   const latestHatch = hatched.map(effectiveFirstCheck)
     .filter((check): check is NonNullable<typeof check> => !!check?.date)
     .sort((a, b) => b.date.localeCompare(a.date))[0];
-  const status = pair?.isActive && !isTrial(pair) && needsPairReview(recent)
+  const reviewEggs = period ? recentEggs(pairEggBatches(pairId, batches, '', pair)) : recent;
+  const status = pair?.isActive && !isTrial(pair) && needsPairReview(reviewEggs)
     ? 'İncele'
     : resolved < 3 ? 'Veri az' : null;
   return {
@@ -252,17 +253,48 @@ export function productionTasks(
   return tasks.sort((a, b) => Number(b.overdue) - Number(a.overdue) || (b.age || 0) - (a.age || 0));
 }
 
+export const productionTaskStatusLabels = {
+  due: 'Kontrol zamanı',
+  overdue: 'Gecikmiş',
+  decision: 'Karar gerekli',
+  snoozed: 'Ertelendi',
+  done: 'İnceleme tamamlandı',
+};
+
+export const productionTaskFilters = [
+  { id: 'active', name: 'Bekleyenler' },
+  { id: 'due', name: 'Kontrol zamanı' },
+  { id: 'overdue', name: 'Gecikenler' },
+  { id: 'snoozed', name: 'Ertelenenler' },
+  { id: 'done', name: 'Tamamlananlar' },
+];
+
+export const productionTaskKinds = [
+  { id: 'check', name: 'Yavru kontrolü' },
+  { id: 'review', name: 'Çift kontrolü' },
+];
+
+export function productionTaskStatus(task: ProductionTask, state?: ProductionTaskState, today = calendarDay(new Date())) {
+  if (task.trialDay === 40) return 'decision';
+  if (state?.status === 'done') return 'done';
+  if (state?.status === 'snoozed' && state.until && state.until > today) return 'snoozed';
+  return task.overdue ? 'overdue' : 'due';
+}
+
+export function matchesProductionTaskStatus(status: keyof typeof productionTaskStatusLabels, filter: string) {
+  if (!filter) return true;
+  if (filter === 'active') return status !== 'snoozed' && status !== 'done';
+  if (filter === 'overdue') return status === 'overdue' || status === 'decision';
+  return status === filter;
+}
+
 export function visibleProductionTasks(
   tasks: ProductionTask[],
-  states: import('../types/breeding').ProductionTaskState[],
+  states: ProductionTaskState[],
   today = calendarDay(new Date()),
 ) {
-  const byId = new Map(states.map((s) => [s.taskId, s]));
-  return tasks.filter((t) => {
-    if (t.trialDay === 40) return true;
-    const s = byId.get(t.id);
-    return !s || (s.status !== 'done' && (s.status !== 'snoozed' || !s.until || s.until <= today));
-  });
+  const byId = new Map(states.map((state) => [state.taskId, state]));
+  return tasks.filter((task) => matchesProductionTaskStatus(productionTaskStatus(task, byId.get(task.id), today), 'active'));
 }
 
 // Match by immutable pair/source identifiers, never by a reused display code.
@@ -326,4 +358,20 @@ export function fryMovementAge(movement: FryMovement, batch: FryBatch) {
   if (movement.ageUncertain || batch.mixedAges || batch.ageUncertain) return 'Yaş belirsiz';
   const age = batch.eggCollectedOn ? daysSince(batch.eggCollectedOn, movement.date) : null;
   return age != null && age >= 0 ? age + '. gün' : '';
+}
+
+export function fryMovementSummary(movements: FryMovement[]) {
+  const result = { lossExact: 0, lossEstimated: 0, lossUnclassified: 0, countChanges: 0, transfers: 0 };
+  for (const movement of movements) {
+    if (movement.type === 'loss' && movement.quantity != null) {
+      if (movement.countKind === 'exact') result.lossExact += movement.quantity;
+      else if (movement.countKind === 'estimated') result.lossEstimated += movement.quantity;
+      else result.lossUnclassified += movement.quantity;
+    } else if (movement.type === 'count' ||
+      (movement.type === 'transfer' && movement.quantity != null)) {
+      result.countChanges += 1;
+    }
+    if (movement.type === 'transfer' || movement.type === 'split') result.transfers += 1;
+  }
+  return result;
 }

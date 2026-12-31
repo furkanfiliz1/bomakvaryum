@@ -24,7 +24,7 @@ import { usePilot } from '../../features/session';
 export default function Records() {
   const router = useRouter();
   const focused = useIsFocused();
-  const { screen, stock, tank, section, operation, source, pair, batch } =
+  const { screen, stock, tank, section, operation, source, pair, batch, reviewPair } =
     useLocalSearchParams<{
       screen?: string;
       stock?: string;
@@ -33,6 +33,7 @@ export default function Records() {
       operation?: string;
       source?: string;
       pair?: string;
+      reviewPair?: string;
       batch?: string;
     }>();
   const { refresh, session } = usePilot();
@@ -82,8 +83,9 @@ export default function Records() {
       case 'pairs':
         return (
           <PairsList
-            key={pair || 'all'}
+            key={reviewPair || pair || 'all'}
             spawnId={pair}
+            reviewId={reviewPair}
             onShortcutClose={
               source === 'placement'
                 ? () =>

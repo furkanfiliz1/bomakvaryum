@@ -9,7 +9,7 @@ import {
 } from './CompactList';
 import { ListFilters, allOption, type FilterField } from './ListFilters';
 import { type Option } from './choice';
-import { Card, Notice, number, styles, type valueColors } from './ui';
+import { Button, Card, Notice, number, styles, type valueColors } from './ui';
 
 export type RecordRow = {
   id: string;
@@ -38,11 +38,13 @@ export function RecordList({
   summary,
   actions,
   rowActions,
+  showClear = false,
 }: {
   title: string;
   searchLabel: string;
   rows: RecordRow[];
-  primary?: { label: string; options: Option[]; initial?: string };
+  primary?: { label: string; options: Option[]; initial?: string; matches?: (row: RecordRow, value: string) => boolean };
+  showClear?: boolean;
   filters?: FilterField[];
   loading?: boolean;
   error?: string;
@@ -61,7 +63,7 @@ export function RecordList({
   const term = search.trim().toLocaleLowerCase('tr');
   const matching = rows.filter(
     (row) =>
-      (!status || row.status === status) &&
+      (!status || (primary?.matches ? primary.matches(row, status) : row.status === status)) &&
       Object.entries(selected).every(
         ([key, value]) =>
           !value ||
@@ -108,6 +110,15 @@ export function RecordList({
                   }
                   filterCount={Object.values(selected).filter(Boolean).length}
                 />
+                {showClear && (
+                  <Button outline onPress={() => {
+                    setSearch('');
+                    setStatus(primary?.initial || '');
+                    setSelected({});
+                  }}>
+                    Temizle
+                  </Button>
+                )}
                 {actions?.(matching)}
               </>
             )}

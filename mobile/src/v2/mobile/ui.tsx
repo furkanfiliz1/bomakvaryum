@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   Modal,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -114,6 +116,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
     <View style={{ gap: 4 }}>
       <Text style={ui.muted}>{label}</Text>
       <TextInput
+        accessibilityLabel={label}
         {...props}
         placeholderTextColor={colors.neutral[500]}
         style={ui.input}
@@ -193,28 +196,46 @@ export function Dialog({
   children,
   onClose,
   busy = false,
+  footer,
+  overlay,
+  closeOverlay,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   busy?: boolean;
+  footer?: React.ReactNode;
+  overlay?: React.ReactNode;
+  closeOverlay?: () => void;
 }) {
   return (
     <Modal
       visible
       animationType="slide"
       onRequestClose={() => {
-        if (!busy) onClose();
+        if (overlay) closeOverlay?.();
+        else if (!busy) onClose();
       }}
     >
       <SafeAreaView style={ui.modal}>
-        <Page>
-          <View style={ui.between}>
-            <Text style={[ui.heading, { flex: 1 }]}>{title}</Text>
-            <Btn label="Kapat" disabled={busy} alt onPress={onClose} />
+        <KeyboardAvoidingView style={{ flex: 1 }} enabled={!!footer || !!overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={{ flex: 1 }} accessibilityElementsHidden={!!overlay}
+            importantForAccessibility={overlay ? 'no-hide-descendants' : 'auto'}>
+            <Page>
+              <View style={ui.between}>
+                <Text style={[ui.heading, { flex: 1 }]}>{title}</Text>
+                <Btn label="Kapat" disabled={busy} alt onPress={onClose} />
+              </View>
+              {children}
+            </Page>
+            {footer && <View style={{ padding: spacing.md, backgroundColor: colors.background }}>{footer}</View>}
           </View>
-          {children}
-        </Page>
+          {overlay && (
+            <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, ui.modal]}>
+              {overlay}
+            </View>
+          )}
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );

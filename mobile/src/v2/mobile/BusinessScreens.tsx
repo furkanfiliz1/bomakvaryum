@@ -1,3 +1,4 @@
+import { DateCalendar } from './DateCalendar';
 import { canReceiveFryStock } from '../utils/stockPurpose';
 import { stockTargetKey, stockTargetOptions } from '../utils/targetGeometry';
 import { VisualTarget } from './VisualTarget';
@@ -6,16 +7,17 @@ import { Intake, FryHistory } from './FryExtras';
 import { cartStockAvailable, makeCartLine } from '../utils/saleCart';
 import { resolveSection, portion } from '../utils/partitions';
 import React, { useRef, useState } from 'react';
-import { Text, View, TouchableOpacity, TextInput } from 'react-native';
+import { Keyboard, Pressable, ScrollView, Text, View, TouchableOpacity, TextInput } from 'react-native';
 import { useDataV2, operationId } from './data';
 import { Btn, Card, Choice, Dialog, Field, Page, ui, money } from './ui';
-import { calendarDay, displayDate, inPeriod } from '../utils/reportPeriod';
+import { calendarDay, displayDate, inPeriod, shiftDay } from '../utils/reportPeriod';
 import { batchCount, countLabels, effectiveFirstCheck, validDay, canReopenFailedHatch } from '../utils/breeding';
 import {
   destination,
   fryTankOptions,
   locationName,
   grades,
+  fryGrades,
   gradeLabel,
   saleAmounts,
   stockLabel,
@@ -704,7 +706,11 @@ export function FryForm({
           ? batch.growoutCheckpoint ? 'correctGrowout' : 'correctCheck'
           : canCheck ? 'check' : 'count'),
   );
-  const [date, setDate] = useState(calendarDay(new Date()));
+  const today = calendarDay(new Date());
+  const [date, setDate] = useState(today);
+  const [picker, setPicker] = useState<'date' | 'grade'>();
+  const gradeList = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const closePicker = () => setPicker(undefined);
   const initialMeasurement = action === 'correctCheck' ? effectiveFirstCheck(batch)
     : action === 'correctGrowout' ? batch.growoutCorrection || batch.growoutCheckpoint : batch;
   const [qty, setQty] = useState(
@@ -719,7 +725,7 @@ export function FryForm({
   );
   const [note, setNote] = useState('');
   const [target, setTarget] = useState('');
-  const [grade, setGrade] = useState(initial === 'transfer' ? '' : batch.grade || 'Piç');
+  const [grade, setGrade] = useState(initial === 'transfer' ? '' : batch.grade || (initial === 'grade' ? '' : 'Piç'));
   const [price, setPrice] = useState('');
   const [stockId, setStockId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -872,19 +878,47 @@ export function FryForm({
     }
   }
   return (
-    <Dialog title="Yavru işlemi" onClose={onClose} busy={busy}>
+    <Dialog
+      title={initial === 'grade' ? 'Yavru boyunu değiştir' : 'Yavru işlemi'}
+      onClose={onClose}
+      busy={busy}
+      closeOverlay={closePicker}
+      footer={action === 'grade' && <Btn label="Kaydet" onPress={submit} disabled={busy || !d.ready || !grade} />}
+      overlay={picker === 'date' ? (
+        <DateCalendar value={date} max={today} onClose={closePicker} onSelect={(day) => { setDate(day); closePicker(); }} />
+      ) : picker === 'grade' ? (
+        <ScrollView ref={gradeList} keyboardShouldPersistTaps="handled" contentContainerStyle={ui.body}
+          onContentSizeChange={() => {
+            if (fryGrades.includes(grade))
+              gradeList.current?.scrollTo({ y: Math.max(0, fryGrades.indexOf(grade) - 2) * 50, animated: false });
+          }}>
+          <View style={ui.between}>
+            <Text accessibilityRole="header" style={ui.heading}>Yeni yavru boyu</Text>
+            <Btn label="Vazgeç" alt onPress={closePicker} />
+          </View>
+          {fryGrades.map((option) => (
+            <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: grade === option }}
+              style={[ui.btn, grade !== option && ui.btnAlt]} onPress={() => { setGrade(option); closePicker(); }}>
+              <Text style={[ui.btnText, grade !== option && ui.altText]}>
+                {gradeLabel(option)}{grade === option ? ' ✓' : ''}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : undefined}
+    >
       <Text style={ui.label}>
         {batch.sourceTankLabel || batch.pairCode} →{' '}
         {locationName(tank, batch.sectionId)} · {batch.fishTypeName} ·{' '}
         {batchCount(batch)}
       </Text>
-      <Choice
+      {initial !== 'grade' && <Choice
         label="İşlem"
         value={action}
         options={options}
         onChange={v => {
           setAction(v as BatchAction);
-          setGrade(v === 'stock' ? 'Satış' : ['transfer', 'split'].includes(v) ? '' : batch.grade || 'Piç');
+          setGrade(v === 'stock' ? 'Satış' : ['transfer', 'split'].includes(v) ? '' : batch.grade || (v === 'grade' ? '' : 'Piç'));
           setTarget('');
           setMergeTarget('');
           setStockId('');
@@ -918,7 +952,7 @@ export function FryForm({
                 : '',
           );
         }}
-      />
+      />}
       {action === 'merge' && (
         <Choice
           label="Hedef parti · kaynak kapanacak"
@@ -1039,7 +1073,18 @@ export function FryForm({
           onChange={setTarget}
         />
       )}
-      <Field label="Tarih" value={date} onChangeText={setDate} />
+      {action === 'grade' ? (
+        <>
+          <Text style={ui.label}>İşlem tarihi · {displayDate(date)}</Text>
+          <View style={ui.row}>
+            <Btn label="Bugün" alt={date !== today} onPress={() => setDate(today)} />
+            <Btn label="Dün" alt={date !== shiftDay(today, -1)} onPress={() => setDate(shiftDay(today, -1))} />
+            <Btn label="Takvimden seç" alt onPress={() => { Keyboard.dismiss(); setPicker('date'); }} />
+          </View>
+          <Text style={ui.label}>Yeni yavru boyu</Text>
+          <Btn label={gradeLabel(grade) || 'Boy seç…'} alt onPress={() => { Keyboard.dismiss(); setPicker('grade'); }} />
+        </>
+      ) : <Field label="Tarih" value={date} onChangeText={setDate} />}
       {countKindNeeded && (
         <Choice
           label="Sayım"
@@ -1058,7 +1103,7 @@ export function FryForm({
           keyboardType="number-pad"
         />
       )}
-      {(newStock || ['grade', 'split'].includes(action) || (action === 'transfer' && batch.stage !== 'eggs')) && (
+      {(newStock || action === 'split' || (action === 'transfer' && batch.stage !== 'eggs')) && (
         <>
           <Choice
             label={action === 'split' ? 'Ayrılan grubun boyu' : 'Boy'}
@@ -1078,15 +1123,15 @@ export function FryForm({
       )}
       <Field label="Not" value={note} onChangeText={setNote} />
       {error !== '' && <Text style={ui.error}>{error}</Text>}
-      <Btn
+      {action !== 'grade' && <Btn
         alt
         label="Partiyi sil"
         disabled={busy || !d.ready}
         onPress={() => confirmAction('Yavru partisi silinsin mi?', 'Bağlı işlemler varsa silme engellenir.', [
           { text: 'Vazgeç' }, { text: 'Sil', onPress: removeBatch },
         ])}
-      />
-      <Btn
+      />}
+      {action !== 'grade' && <Btn
         label="Kaydet"
         onPress={() =>
           check && outcome === 'failed'
@@ -1109,7 +1154,7 @@ export function FryForm({
               : submit()
         }
         disabled={busy || !d.ready || (action === 'merge' && !mergeTarget)}
-      />
+      />}
     </Dialog>
   );
 }

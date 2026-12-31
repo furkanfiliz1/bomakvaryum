@@ -1,3 +1,4 @@
+import { OperationDateField } from 'src/components/shared/OperationDateField';
 import { ColonyReturnDialog } from './ColonyReturnDialog';
 import { pairOccupancy } from '../../utils/layoutOccupancy';
 import { fryOccupancy } from '../../utils/tankRisk';
@@ -20,6 +21,7 @@ import {
   stockLabel,
   resolveSection,
   grades,
+  fryGrades,
   gradeLabel,
 } from '../../utils/partitions';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -81,7 +83,12 @@ import {
   trialStatus,
   pairEndLabels,
   productionTasks,
-  visibleProductionTasks,
+  matchesProductionTaskStatus,
+  productionTaskStatus,
+  productionTaskStatusLabels,
+  productionTaskFilters,
+  productionTaskKinds,
+  fryMovementSummary,
   effectiveFirstCheck,
   effectiveGrowout,
 } from 'src/utils/breeding';
@@ -161,7 +168,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   const [trialPair, setTrialPair] = useState<BreedingPair>();
   const [returnPair, setReturnPair] = useState<BreedingPair>();
   const [taskEditor, setTaskEditor] = useState<{ task: ProductionTask; status: ProductionTaskState['status'] }>();
-  const [showHandled, setShowHandled] = useState(false);
+  const [taskFilter, setTaskFilter] = useState('active');
   const [taskKind, setTaskKind] = useState('');
   const { period } = usePeriod();
   const pageCursor = useRef<QueryDocumentSnapshot>();
@@ -330,8 +337,12 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   const legacyOnly = view === 'fry' && status === 'legacy';
   if (view === 'work') {
     const rawTasks = productionTasks(data.batches, data.pairs);
-    const tasks = (showHandled ? rawTasks : visibleProductionTasks(rawTasks, data.taskStates)).filter((t) =>
-      (!taskKind || t.kind === taskKind) && matchesSearch(query, t.pairCode, t.label, taskLocation(t)),
+    const states = new Map(data.taskStates.map((state) => [state.taskId, state]));
+    const taskStatus = (task: ProductionTask) => productionTaskStatus(task, states.get(task.id));
+    const tasks = rawTasks.filter((t) =>
+      matchesProductionTaskStatus(taskStatus(t), taskFilter) &&
+      (!taskKind || t.kind === taskKind) &&
+      matchesSearch(query, t.pairCode, t.label, taskLocation(t), productionTaskStatusLabels[taskStatus(t)]),
     );
     return (
       <Box sx={{ p: { xs: 1.5, md: 3 } }}>
@@ -341,36 +352,31 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
         {error && <Alert severity="error">{error}</Alert>}
         {loading && <LinearProgress />}
         <FilterBar singleRow showPeriod={false} query={query} setQuery={setQuery}
-          active={Number(showHandled) + Number(!!taskKind)}
-          clear={() => { setShowHandled(false); setTaskKind(''); }}>
+          active={Number(taskFilter !== 'active') + Number(!!taskKind)}
+          clear={() => { setTaskFilter('active'); setTaskKind(''); }}>
           <select aria-label="İş türü" value={taskKind} onChange={(e) => setTaskKind(e.target.value)}>
             <option value="">Tüm işler</option>
-            <option value="check">Yavru kontrolü</option>
-            <option value="review">Çift kontrolü</option>
+            {productionTaskKinds.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
-          <Button aria-pressed={showHandled} onClick={() => setShowHandled((v) => !v)}>
-            {showHandled ? 'Yalnız bekleyenler' : 'Ertelenen / tamamlanan işleri göster'}
-          </Button>
+          <select aria-label="Görev durumu" value={taskFilter} onChange={(event) => setTaskFilter(event.target.value)}>
+            <option value="">Tümü</option>
+            {productionTaskFilters.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select>
         </FilterBar>
         <RecordTable
           rows={tasks}
           columns={[
             ['İş', (t) => t.label],
             ['Tank', taskLocation],
-            ['Son işlem notu', (t) => data.taskStates.find((s) => s.taskId === t.id)?.note || '—'],
+            ['Son işlem notu', (t) => states.get(t.id)?.note || '—'],
             ['Geçen süre', (t) => (t.age == null ? '—' : `${t.age} gün`)],
             [
               'Durum',
               (t) => {
-                const state = data.taskStates.find((s) => s.taskId === t.id);
-                if (t.trialDay === 40) return 'Karar gerekli';
-                return state?.status === 'done'
-                  ? 'İnceleme tamamlandı'
-                  : state?.status === 'snoozed'
-                    ? 'Ertelendi · ' + displayDate(state.until)
-                    : t.overdue
-                      ? 'Kontrol bekliyor'
-                      : 'Kontrol zamanı';
+                const state = states.get(t.id);
+                const status = taskStatus(t);
+                return productionTaskStatusLabels[status] +
+                  (status === 'snoozed' ? ' · ' + displayDate(state?.until) : '');
               },
             ],
           ]}
@@ -395,14 +401,14 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               {t.kind === 'review' && t.trialDay !== 40 && (
                 <Button onClick={() => setTaskEditor({ task: t, status: 'done' })}>İncelemeyi tamamla</Button>
               )}
-              {data.taskStates.some((s) => s.taskId === t.id && s.status !== 'open') && (
+              {(taskStatus(t) === 'done' || taskStatus(t) === 'snoozed') && (
                 <Button onClick={() => setTaskEditor({ task: t, status: 'open' })}>Yeniden aç</Button>
               )}
             </>
           )}
         />
         {!loading && !tasks.length && !error && (
-          <Alert severity="success">{query ? 'Aramana uyan bekleyen iş yok.' : 'Bekleyen üretim kontrolü yok.'}</Alert>
+          <Alert severity="success">{query || taskKind || taskFilter !== 'active' ? 'Filtrelere uyan görev yok.' : 'Bekleyen üretim kontrolü yok.'}</Alert>
         )}
         {taskEditor && (
           <ProductionTaskDialog
@@ -757,14 +763,14 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                   </p>
                 )}
                 {(() => {
-                  const summary = pairHatchSummary(p.id, data.batches, p);
+                  const summary = pairHatchSummary(p.id, data.batches, p, period);
                   return (
                     <Box component="section" sx={{ my: 1, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                      <strong>Çift değerlendirmesi · Tüm dönemler</strong>
+                      <strong>Çift değerlendirmesi · {period || 'Tüm dönemler'}</strong>
                       <div>
                         Çıkım başarısı: {summary.rate == null ? '—' : `${summary.hatched}/${summary.resolved} (%${summary.rate})`}
-                        {summary.status && <strong> · {summary.status}</strong>}
                       </div>
+                      {summary.status && <div>İnceleme durumu · {summary.status}</div>}
                       <div>Son 3 parti: {summary.recent.map((outcome) => hatchOutcomeLabels[outcome]).join(' → ') || '—'}</div>
                       <div>
                         Son çıkım: {summary.latestHatch ? `${batchCount(summary.latestHatch)} · ${displayDate(summary.latestHatch.date)}` : '—'}
@@ -777,9 +783,10 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                   const m = pairPerformance(p.id, data.batches, period, p);
                   return (
                     <p>
-                      {m.swimming} çıktı · {m.failed} çıkmadı · {m.pending} bekliyor · Çıkım adedi: {m.hatchExact} net / ≈ {m.hatchEstimated} tahmini. {m.growoutCount} büyütme ölçümü · Serbest
-                      yüzüşten büyütmeye {m.minAge == null ? '—' : `${m.minAge}–${m.maxAge} gün`}. Net ve tahmini
-                      adetler ayrıdır; karışım sonrası kayıplar bu çifte yazılmaz.
+                      {m.swimming} çıktı · {m.failed} çıkmadı · {m.pending} bekliyor
+                      <br />Çıkım adedi · {m.hatchExact} net / ≈ {m.hatchEstimated} tahmini
+                      <br />Büyütmeye çıkan · {m.exact} net / ≈ {m.estimated} tahmini
+                      <br />{m.growoutCount} büyütme ölçümü · Serbest yüzüşten büyütmeye {m.minAge == null ? '—' : `${m.minAge}–${m.maxAge} gün`}
                     </p>
                   );
                 })()}
@@ -1137,7 +1144,7 @@ export function BreedingEditor({
       )
       .meta({
         type: SchemaInputType.date,
-        visible: mode !== 'pair',
+        visible: mode !== 'pair' && mode !== 'grade',
       }),
     tankId: select(
       fryTargets
@@ -1180,7 +1187,7 @@ export function BreedingEditor({
     grade: select(
       [...(['transfer', 'split'].includes(mode) ? [{ id: '', name: 'Otomatik / mevcut boy' }] : []), ...grades.map((id) => ({ id, name: gradeLabel(id) }))],
       mode === 'grade' ? 'Yeni yavru boyu' : mode === 'split' ? 'Ayrılan grubun boyu' : 'Boy grubu · yeni hedef',
-      newStock || ['grade', 'split'].includes(mode) || (mode === 'transfer' && batch?.stage !== 'eggs'),
+      newStock || mode === 'split' || (mode === 'transfer' && batch?.stage !== 'eggs'),
     ),
     price: fields.number
       .nullable()
@@ -1331,7 +1338,7 @@ export function BreedingEditor({
       } else {
         const input: MovementInput = {
           type: mode as BatchAction,
-          date: v.date || calendarDay(new Date()),
+          date: mode === 'grade' ? v.date || '' : v.date || calendarDay(new Date()),
           note: v.notes,
           ...(mode === 'check' ? { outcome: v.outcome as FryCheck['outcome'] } : {}),
           ...(mode === 'correctCheck' ? { outcome: correctedOutcome } : {}),
@@ -1402,7 +1409,7 @@ export function BreedingEditor({
             {mode === 'count' && !batch.freeSwimmingOn && (
               <small>Serbest yüzüş tarihi bilinmiyorsa boş kalabilir; sayımı kaydedebilirsin.</small>
             )}
-            <TextField
+            {editor.mode !== 'grade' && <TextField
               select
               label="İşlem"
               fullWidth
@@ -1464,7 +1471,7 @@ export function BreedingEditor({
                     {name}
                   </MenuItem>
                 ))}
-            </TextField>
+            </TextField>}
           </>
         )}
         {timingWarning && (
@@ -1561,6 +1568,17 @@ export function BreedingEditor({
             source={source?.tankId ? source.tankId + '|' + (source.sectionId || 'main') : undefined}
           />
         )}
+        {mode === 'grade' && (
+          <>
+            <OperationDateField label="İşlem tarihi" value={observationDate || ''} max={calendarDay(new Date())}
+              onChange={(day) => form.setValue('date', day, { shouldDirty: true })} />
+            <TextField select fullWidth size="small" label="Yeni yavru boyu" required
+              value={form.watch('grade') || ''}
+              onChange={(event) => form.setValue('grade', event.target.value, { shouldDirty: true })}>
+              {fryGrades.map((grade) => <MenuItem key={grade} value={grade}>{gradeLabel(grade)}</MenuItem>)}
+            </TextField>
+          </>
+        )}
         <Form
           form={form}
           schema={schema}
@@ -1632,6 +1650,7 @@ function BatchHistory({ batch, tanks }: { batch: FryBatch; tanks: Tank[] }) {
   const [rows, setRows] = useState<FryMovement[]>([]);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const summary = fryMovementSummary(rows);
   useEffect(() => {
     let active = true;
     setError(false);
@@ -1655,6 +1674,15 @@ function BatchHistory({ batch, tanks }: { batch: FryBatch; tanks: Tank[] }) {
     );
   return (
     <>
+      {!!rows.length && (
+        <Box sx={{ my: 1 }}>
+          <strong>Parti hareket özeti</strong>
+          <div>Kayıp · {summary.lossExact} net / ≈ {summary.lossEstimated} tahmini
+            {summary.lossUnclassified > 0 && ' · Sayım türü kayıtsız ' + summary.lossUnclassified}
+          </div>
+          <div>Sayım kayıtları ve aktarımda yeniden sayım · {summary.countChanges} · Taşıma / bölme · {summary.transfers}</div>
+        </Box>
+      )}
       {rows
         .sort((a, b) => b.date.localeCompare(a.date))
         .map((m) => (
