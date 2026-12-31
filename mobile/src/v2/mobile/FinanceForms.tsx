@@ -335,7 +335,7 @@ export function PurchaseForm({ onClose }: { onClose: () => void }) {
           .map((f) => ({ id: f.id!, name: f.name }))}
         onChange={setFish}
       />
-      {!busy && <VisualTarget options={targets} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
+      {!busy && <VisualTarget options={targets} value={target} onChange={setTarget} initiallyOpen={!target} stepByStep />}
       <Choice
         label="Hedef tank / bölüm"
         value={target}

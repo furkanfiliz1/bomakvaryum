@@ -9,10 +9,11 @@ import { stockPurpose } from './stockPurpose';
 export const sceneFilters = [
   ['all', 'Tüm akvaryumlar'],
   ['count', 'Sayım gerekli'],
-  ['empty', 'Boş akvaryumlar'],
+  ['empty', 'Boş akvaryum / bölme'],
   ['trial', 'Deneme çiftleri'],
   ['fry', 'Yavru kontrolü'],
   ['sale', 'Satışa hazır'],
+  ['control', 'Üretim kontrolü'],
 ] as const;
 export type SceneFilter = (typeof sceneFilters)[number][0];
 export type SceneTarget = {
@@ -52,6 +53,7 @@ export function sceneTargets(
             const fry = batches.filter((s) => belongs(s) && s.stage !== 'closed');
             const filters: SceneFilter[] = ['all'];
             if (indicators[key]?.some((b) => b.short === 'Sayım')) filters.push('count');
+            if (indicators[key]?.some((b) => b.short === 'Kontrol')) filters.push('control');
             if (!groups.length && !trialPairs.length && !fry.length) filters.push('empty');
             if (trialPairs.some(isTrial)) filters.push('trial');
             if (fry.length || groups.some((s) => ['Piç', 'Piç üstü', 'Sırtlanmış'].includes(s.grade || '')))

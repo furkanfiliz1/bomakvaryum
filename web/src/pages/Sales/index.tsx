@@ -772,7 +772,7 @@ const SalesPage = () => {
                   <VisualTarget tanks={tanks} options={sectionOptions} value={sectionTarget} onChange={(id) => {
                     handleTankChange(destination(id).tankId);
                     setSectionTarget(id);
-                  }} occupancy={allTankStocks} selectionLabel="2D plandan stok seç" initiallyOpen={false} stepByStep />
+                  }} occupancy={allTankStocks} selectionLabel="2D plandan stok seç" initiallyOpen={!sectionTarget} stepByStep />
                   {sectionTarget && <Button onClick={() => setSectionTarget('')}>Tankın tüm bölümleri</Button>}
                   <SearchSelect
                     label="Tank ara"

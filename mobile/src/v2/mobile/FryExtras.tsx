@@ -64,7 +64,7 @@ export function Intake({ onClose }: Close) {
         ]}
         onChange={(v) => setKind(v as typeof kind)}
       />
-      {!busy && <VisualTarget options={targets} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
+      {!busy && <VisualTarget options={targets} value={target} onChange={setTarget} initiallyOpen={!target} stepByStep />}
       <Choice
         label="Tank"
         value={target}

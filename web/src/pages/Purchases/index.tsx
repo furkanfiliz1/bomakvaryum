@@ -1068,7 +1068,7 @@ const PurchasesPage = () => {
                   options={tankOptions.map((option) => ({ id: option.value, name: option.label }))}
                   value={itemForm.watch('tankId') || ''}
                   onChange={(id) => itemForm.setValue('tankId', id, { shouldValidate: true, shouldDirty: true })}
-                  initiallyOpen={false}
+                  initiallyOpen={!itemForm.watch('tankId')}
                   stepByStep
                 />
                 <Button

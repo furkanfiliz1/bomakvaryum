@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import PlanCanvas from '../pages/Tanks/layout/PlanCanvas';
 import type { CameraState } from '../pages/Tanks/layout/Scene';
-import type { BreedingPair, FryBatch } from '../types/breeding';
+import type { BreedingPair, FryBatch, ProductionTaskState } from '../types/breeding';
 import type { Plan, Published } from '../types/layout';
 import type { Tank, TankStock } from '../types/tank';
 import { pairOccupancy } from '../utils/layoutOccupancy';
@@ -23,6 +23,7 @@ type Inventory = {
   stocks: TankStock[];
   pairs: BreedingPair[];
   batches: FryBatch[];
+  taskStates?: ProductionTaskState[];
 };
 type Focus = {
   mode: 'front' | '3D';
@@ -30,6 +31,7 @@ type Focus = {
   rackId?: string;
   tankId?: string;
   sectionId?: string;
+  filter?: SceneFilter;
 };
 
 type Snapshot = Inventory & Focus;
@@ -43,7 +45,7 @@ type ViewerEvent =
 const noop = () => undefined;
 
 function PlacementViewer({ snapshot, emit }: { snapshot: Snapshot; emit: (event: ViewerEvent) => void }) {
-  const { mode, plan, grouping, tanks, stocks, pairs, batches, roomId, rackId, tankId, sectionId } = snapshot;
+  const { mode, plan, grouping, tanks, stocks, pairs, batches, roomId, rackId, tankId, sectionId, taskStates } = snapshot;
   const room = plan.rooms.find((item) => item.id === roomId);
   const rack = plan.racks.find((item) => item.id === rackId && item.roomId === roomId);
   const tank = plan.tanks.find((item) => item.id === tankId && item.rackId === rackId);
@@ -56,8 +58,8 @@ function PlacementViewer({ snapshot, emit }: { snapshot: Snapshot; emit: (event:
   );
   const today = calendarDay(new Date());
   const indicators = useMemo(
-    () => tankIndicators(active, stocks, pairs, batches, () => 0, today),
-    [active, stocks, pairs, batches, today],
+    () => tankIndicators(active, stocks, pairs, batches, () => 0, today, taskStates),
+    [active, stocks, pairs, batches, today, taskStates],
   );
   const labels = useMemo(() => groupedRackLabels(plan, active, grouping), [plan, active, grouping]);
   const targets = useMemo(
@@ -124,6 +126,7 @@ function PlacementViewer({ snapshot, emit }: { snapshot: Snapshot; emit: (event:
           live={active}
           stocks={visible}
           indicators={indicators}
+          matchingKeys={snapshot.filter && snapshot.filter !== 'all' ? new Set(targets.filter((t) => t.filters.includes(snapshot.filter!)).map((t) => t.key)) : undefined}
           rackLabels={labels}
           assetBase={import.meta.env.BASE_URL}
           selectedPoint={-1}

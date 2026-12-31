@@ -1,5 +1,5 @@
 import { BreedingEditor, type Editor as ProductionEditor } from './BreedingPage';
-import { sceneTargets, type SceneTarget, type SceneFilter } from '../../utils/sceneTour';
+import { sceneFilters, sceneTargets, type SceneTarget, type SceneFilter } from '../../utils/sceneTour';
 import type { CameraState } from './layout/Scene';
 import { groupedRackLabels } from '../../utils/tankGrouping';
 import { tankIndicators, indicatorColors } from '../../utils/tankIndicators';
@@ -41,6 +41,7 @@ import ViewInAr from '@mui/icons-material/ViewInAr';
 import ViewSidebar from '@mui/icons-material/ViewSidebar';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import { fishService } from '../../services/fishService';
+import { productionTaskService } from '../../services/productionTaskService';
 import { breedingService } from '../../services/breedingService';
 import { deleteRecords } from '../../services/deleteService';
 import { watchInventory, InventoryView } from '../../services/tankService';
@@ -67,7 +68,7 @@ import {
 } from '../../utils/layout';
 import { partitions, resolveSection, portion, sectionName, locationName, gradeLabel } from '../../utils/partitions';
 import type { Draft, Plan, Point } from '../../types/layout';
-import type { BreedingPair, FryBatch } from '../../types/breeding';
+import type { BreedingPair, FryBatch, ProductionTaskState } from '../../types/breeding';
 import type { Fish } from '../../types/fish';
 import type { TankStock } from '../../types/tank';
 import PlanCanvas, { View, CanvasViewport } from './layout/PlanCanvas';
@@ -188,10 +189,17 @@ export default function LayoutPage() {
     [data.stocks, batches, pairs],
   );
   const active = useMemo(() => data.tanks.filter((t) => t.isActive), [data.tanks]);
+  const [taskStates, setTaskStates] = useState<ProductionTaskState[]>();
+  const [trackedBatches, setTrackedBatches] = useState<FryBatch[]>();
+  useEffect(() => {
+    const stopStates = productionTaskService.watchStates(setTaskStates, () => setTaskStates(undefined));
+    const stopHistory = breedingService.watchTrackedBatches(setTrackedBatches, () => setTrackedBatches(undefined));
+    return () => { stopStates(); stopHistory(); };
+  }, []);
   const today = calendarDay(new Date());
   const indicators = useMemo(
-    () => tankIndicators(active, data.stocks, pairs, batches, cart.reserved, today),
-    [active, data.stocks, pairs, batches, cart, today],
+    () => tankIndicators(active, data.stocks, pairs, batches, cart.reserved, today, trackedBatches ? taskStates : undefined, trackedBatches),
+    [active, data.stocks, pairs, batches, cart, today, taskStates, trackedBatches],
   );
   const [pairsReady, setPairsReady] = useState(false);
   const [batchesReady, setBatchesReady] = useState(false);
@@ -202,6 +210,8 @@ export default function LayoutPage() {
       ),
     [plan, active, data.stocks, pairs, batches, indicators, pairsReady, batchesReady, inventoryReady],
   );
+  const matchingTargets = tourTargets.filter((t) => t.filters.includes(sceneFilter));
+  const matchingKeys = sceneFilter === 'all' ? undefined : new Set(matchingTargets.map((t) => t.key));
   const free = active.filter((t) => t.inventoryId && !plan.tanks.some((a) => a.id === t.id));
   const ref = active.find((t) => t.id === tank?.id && !!t.inventoryId);
   const parts = partitions(ref),
@@ -1278,6 +1288,26 @@ export default function LayoutPage() {
                 )}
               </fieldset>
             )}
+            {!layoutMode && view !== 'three' && (
+              <div className="aq-row">
+                <label>Yerleşim filtresi{' '}
+                  <select aria-label="Yerleşim filtresi" value={sceneFilter} onChange={(e) => { setSceneFilter(e.target.value as SceneFilter); setSceneTour(undefined); }}>
+                    {sceneFilters.map(([id, label]) => <option key={id} value={id}>{label} ({tourTargets.filter((t) => t.filters.includes(id)).length})</option>)}
+                  </select>
+                </label>
+                {sceneFilter !== 'all' && (
+                  <select aria-label="Eşleşen akvaryum veya bölme" value="" disabled={navigationLocked || !matchingTargets.length} onChange={(e) => {
+                    const target = matchingTargets.find((t) => t.key === e.target.value);
+                    if (target) { setSel(focus(plan, target.id, 'front', target.slot)); setRightOpen(true); }
+                  }}>
+                    <option value="">{matchingTargets.length ? 'Eşleşen bölüme git' : 'Eşleşme yok'}</option>
+                    {matchingTargets.map((t) => <option key={t.key} value={t.key}>{t.name} · {t.path}</option>)}
+                  </select>
+                )}
+                {view === 'plan' && <small>Yeşil nokta: satış boyu · turuncu nokta: üretim kontrolü</small>}
+                {sceneFilter === 'control' && (!taskStates || !trackedBatches) && <small>Üretim kontrol durumları henüz hazır değil.</small>}
+              </div>
+            )}
             {!floor || (!room && !drawing && view !== 'floor') ? (
               <div className="aq-empty">
                 <GridView />
@@ -1349,6 +1379,7 @@ export default function LayoutPage() {
                 live={active}
                 stocks={visibleStock}
                 indicators={indicators}
+                matchingKeys={layoutMode ? undefined : matchingKeys}
                 rackLabels={rackLabels}
                 drawing={drawing}
                 selectedPoint={point}

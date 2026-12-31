@@ -1,6 +1,6 @@
 import type { Tank, TankStock } from '../types/tank';
-import type { BreedingPair, FryBatch } from '../types/breeding';
-import { daysSince, isTrial, trialAge } from './breeding';
+import type { BreedingPair, FryBatch, ProductionTaskState } from '../types/breeding';
+import { daysSince, isTrial, trialAge, productionTasks, visibleProductionTasks } from './breeding';
 import { partitions } from './partitions';
 import { stockPurpose } from './stockPurpose';
 
@@ -25,8 +25,11 @@ export function tankIndicators(
   batches: FryBatch[],
   reserved: (id: string) => number,
   today: string,
+  taskStates?: ProductionTaskState[],
+  trackedBatches = batches,
 ): TankIndicators {
   const result: TankIndicators = {};
+  const tasks = taskStates ? visibleProductionTasks(productionTasks(trackedBatches, pairs, today), taskStates, today) : [];
   for (const t of tanks)
     for (const part of partitions(t)) {
       const matches = (row: { tankId?: string | null; sectionId?: string }) =>
@@ -42,6 +45,12 @@ export function tankIndicators(
         )
       )
         add('Sayım gerekli', 'Sayım', 'amber', 80);
+      if (rows.some((s) => stockPurpose(s) === 'sale' && s.grade === 'Satış' && s.quantity > 0 && !s.unknown))
+        add('Satış boyu stok mevcut', 'Satış', 'green', 65);
+      for (const task of tasks) {
+        const target = task.batchId ? trackedBatches.find((b) => b.id === task.batchId) : pairs.find((p) => p.id === task.pairId);
+        if (target && matches(target)) add(task.label, 'Kontrol', task.overdue ? 'red' : 'amber', task.overdue ? 120 : 110);
+      }
       const cart = rows.reduce((total, s) => total + reserved(s.id || ''), 0);
       if (cart > 0) add('Sepette ' + cart, 'Sepet ' + cart, 'blue', 60);
       const trial = pairs.filter((p) => p.isActive && matches(p) && isTrial(p)).map((p) => trialAge(p, today));

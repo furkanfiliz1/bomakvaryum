@@ -394,7 +394,7 @@ function SaleCart({
       {!!error && <Notice warning>{error}</Notice>}
       {adding ? (
         <>
-          {!busy && <VisualTarget options={targetOptions} value={activeTarget} selectionLabel="2D plandan stok seç" initiallyOpen={false} stepByStep onChange={(id) => {
+          {!busy && <VisualTarget options={targetOptions} value={activeTarget} selectionLabel="2D plandan stok seç" initiallyOpen={!activeTarget} stepByStep onChange={(id) => {
             setTargetKey(id);
             if (stock && stockTargetKey(stock, d.current.tanks) !== id) {
               setStockId('');
