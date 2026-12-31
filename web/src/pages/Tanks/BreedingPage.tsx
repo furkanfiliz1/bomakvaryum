@@ -72,6 +72,7 @@ import {
   PairTankFilter,
   countLabels,
   daysSince,
+  canReopenFailedHatch,
   hatchOutcomeLabels,
   pairHatchSummary,
   pairPerformance,
@@ -99,6 +100,7 @@ const actions: Record<BatchAction, string> = {
   merge: 'Partileri birleştir',
   check: 'Çıktı / çıkmadı',
   growout: 'İlk büyütmeye çıkış',
+  reopenHatch: 'Yavru partisini geri aç',
   correctCheck: 'Çıkım sonucunu düzelt',
   correctGrowout: 'Büyütmeye çıkış sayımını düzelt',
 };
@@ -1069,7 +1071,7 @@ export function BreedingEditor({
   const replacement = mode === 'replaceMale' || mode === 'replaceFemale';
   const lifecycle = replacement || mode === 'endPair';
   const pairFields = mode === 'pair' || replacement;
-  const fryTargets = ['spawn', 'transfer', 'split', 'growout'].includes(mode)
+  const fryTargets = ['spawn', 'transfer', 'split', 'growout', 'reopenHatch'].includes(mode)
     ? fryTankOptions(data.availableTanks, data.stocks, data.pairs, data.openBatches)
     : null;
   const source = mode === 'spawn' ? pair : batch;
@@ -1144,7 +1146,7 @@ export function BreedingEditor({
           ]
         : locations(data.availableTanks),
       mode === 'spawn' ? 'Yumurta yeri / hedef tank' : 'Tank',
-      pairFields || ['spawn', 'transfer', 'split', 'growout', 'stock'].includes(mode),
+      pairFields || ['spawn', 'transfer', 'split', 'growout', 'stock', 'reopenHatch'].includes(mode),
     ),
     quantity: fields.number
       .nullable()
@@ -1162,6 +1164,7 @@ export function BreedingEditor({
           'check',
           'growout',
           'correctGrowout',
+          'reopenHatch',
         ].includes(mode) || (mode === 'correctCheck' && correctedOutcome === 'swimming'),
       }),
     countKind: select(
@@ -1169,7 +1172,7 @@ export function BreedingEditor({
         .filter(([key]) => mode === 'spawn' || key !== 'unknown')
         .map(([id, name]) => ({ id, name })),
       'Sayım türü',
-      ['spawn', 'count', 'transfer', 'check', 'growout', 'correctGrowout'].includes(mode) || (mode === 'correctCheck' && correctedOutcome === 'swimming'),
+      ['spawn', 'count', 'transfer', 'check', 'growout', 'correctGrowout', 'reopenHatch'].includes(mode) || (mode === 'correctCheck' && correctedOutcome === 'swimming'),
     ),
     grade: select(
       [...(['transfer', 'split'].includes(mode) ? [{ id: '', name: 'Otomatik / mevcut boy' }] : []), ...grades.map((id) => ({ id, name: gradeLabel(id) }))],
@@ -1223,7 +1226,7 @@ export function BreedingEditor({
       'Hedef parti',
       mode === 'merge',
     ),
-    notes: fields.textarea.label(mode.startsWith('correct') ? 'Düzeltme nedeni (zorunlu)' : 'Not').meta({ maxRows: 3 }),
+    notes: fields.textarea.label(mode === 'reopenHatch' ? 'Geri açma nedeni (zorunlu)' : mode.startsWith('correct') ? 'Düzeltme nedeni (zorunlu)' : 'Not').meta({ maxRows: 3 }),
   });
   type Values = yup.InferType<typeof schema>;
   const form = useForm<Values>({
@@ -1248,7 +1251,7 @@ export function BreedingEditor({
           ? effectiveFirstCheck(batch)?.quantity
           : mode === 'correctGrowout' && batch
             ? effectiveGrowout(batch)?.quantity
-            : ['check', 'transfer', 'loss', 'split', 'stock'].includes(mode)
+            : ['check', 'transfer', 'loss', 'split', 'stock', 'reopenHatch'].includes(mode)
               ? null
               : (batch?.quantity ?? null),
       countKind:
@@ -1256,6 +1259,7 @@ export function BreedingEditor({
           ? effectiveFirstCheck(batch)?.countKind
           : mode === 'correctGrowout' && batch
             ? effectiveGrowout(batch)?.countKind
+            : mode === 'reopenHatch' ? 'estimated'
             : batch?.countKind === 'exact'
               ? 'exact'
               : mode === 'spawn'
@@ -1437,7 +1441,9 @@ export function BreedingEditor({
                 );
                 form.setValue(
                   'countKind',
-                  e.target.value === 'correctCheck'
+                  e.target.value === 'reopenHatch'
+                    ? 'estimated'
+                    : e.target.value === 'correctCheck'
                     ? effectiveFirstCheck(batch)?.countKind || 'estimated'
                     : e.target.value === 'correctGrowout'
                       ? effectiveGrowout(batch)?.countKind || 'estimated'
@@ -1455,7 +1461,9 @@ export function BreedingEditor({
               sx={{ my: 2 }}
             >
               {Object.entries(actions)
-                .filter(([id]) => batch.stage !== 'closed' || id.startsWith('correct'))
+                .filter(([id]) => id === 'reopenHatch'
+                  ? canReopenFailedHatch(batch)
+                  : batch.stage !== 'closed' || id.startsWith('correct'))
                 .map(([id, name]) => (
                   <MenuItem
                     key={id}
@@ -1496,6 +1504,11 @@ export function BreedingEditor({
             <MenuItem value="swimming">Çıktı</MenuItem>
             <MenuItem value="failed">Çıkmadı</MenuItem>
           </TextField>
+        )}
+        {mode === 'reopenHatch' && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Yavruların bulunduğu tankı, bölmeyi ve güncel adedi girin. Parti aktif olur ve çift geçmişindeki sonuç Çıktı olarak düzeltilir.
+          </Alert>
         )}
         {mode.startsWith('correct') && (
           <Alert severity="info" sx={{ mb: 2 }}>
@@ -1669,4 +1682,5 @@ function BatchHistory({ batch, tanks }: { batch: FryBatch; tanks: Tank[] }) {
     </>
   );
 }
+
 

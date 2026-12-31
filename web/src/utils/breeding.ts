@@ -30,6 +30,13 @@ export const pairEndLabels = {
 };
 
 export const effectiveFirstCheck = (b: FryBatch) => b.firstCheckCorrection || b.firstCheck;
+export function canReopenFailedHatch(batch: FryBatch) {
+  return batch.schemaVersion === 1 && batch.stage === 'closed' && batch.quantity === 0 &&
+    batch.firstCheck?.outcome === 'failed' && !batch.parentBatchId &&
+    !batch.sourceBatchIds?.length && !batch.growoutCheckpoint && !batch.productionReleased &&
+    !batch.reopenedAfterHatch;
+}
+
 export const effectiveGrowout = (b: FryBatch) => b.growoutCorrection || b.growoutCheckpoint;
 
 export type PairTankFilter = '' | 'assigned' | 'unassigned';
@@ -310,4 +317,5 @@ export function legacyFryRows(
     )
     .sort((a, b) => b.day.localeCompare(a.day) || a.id.localeCompare(b.id));
 }
+
 

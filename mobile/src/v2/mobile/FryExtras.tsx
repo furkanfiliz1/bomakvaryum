@@ -148,6 +148,7 @@ const names: Record<string, string> = {
   close: 'Kapanış',
   stock: 'Stoka aktarım',
   growout: 'Büyütme',
+  reopenHatch: 'Yavru partisi geri açıldı',
   correctCheck: 'İlk kontrol düzeltmesi',
   correctGrowout: 'Büyütme düzeltmesi',
   start: 'Giriş',
@@ -217,4 +218,5 @@ export function FryHistory({ batch, onClose }: Close & { batch: FryBatch }) {
     </Dialog>
   );
 }
+
 
