@@ -929,7 +929,9 @@ export function FryForm({
       {correctCheck && (
         <Choice label="Düzeltilmiş çıkım sonucu" value={outcome}
           options={[{ id: 'swimming', name: 'Çıktı' }, { id: 'failed', name: 'Çıkmadı' }]}
-          onChange={setOutcome} />
+          onChange={(value) => {
+            if (value === 'swimming' || value === 'failed') setOutcome(value);
+          }} />
       )}
       {check && (
         <>
