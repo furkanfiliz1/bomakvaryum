@@ -1,3 +1,4 @@
+import { canReceiveFryStock } from '../utils/stockPurpose';
 import { stockTargetKey, stockTargetOptions } from '../utils/targetGeometry';
 import { VisualTarget } from './VisualTarget';
 import { confirmAction } from './confirm';
@@ -17,6 +18,7 @@ import {
   grades,
   gradeLabel,
   saleAmounts,
+  stockLabel,
 } from '../utils/partitions';
 import { errorMessage, parseNumber } from './model';
 import { breedingService, type BatchAction } from '../services/breedingService';
@@ -720,7 +722,8 @@ export function FryForm({
   const [note, setNote] = useState('');
   const [target, setTarget] = useState('');
   const [grade, setGrade] = useState(initial === 'transfer' ? '' : batch.grade || 'Piç');
-  const [price, setPrice] = useState('0');
+  const [price, setPrice] = useState('');
+  const [stockId, setStockId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
@@ -741,9 +744,8 @@ export function FryForm({
   );
   const check = action === 'check';
   const correctCheck = action === 'correctCheck';
-  const needsTarget = ['transfer', 'split', 'growout', 'stock', 'reopenHatch'].includes(
-    action,
-  );
+  const newStock = action === 'stock' && !stockId;
+  const needsTarget = newStock || ['transfer', 'split', 'growout', 'reopenHatch'].includes(action);
   const needsCount =
     [
       'correctGrowout',
@@ -783,7 +785,7 @@ export function FryForm({
             ? [{ id: 'swim', name: 'Serbest yüzüş' }]
             : []),
           ...(batch.stage !== 'ready' && canMove
-            ? [{ id: 'ready', name: 'Hazır işaretle' }]
+            ? [{ id: 'ready', name: 'Satışa hazır' }]
             : []),
           ...(!batch.quantity ? [{ id: 'close', name: 'Partiyi kapat' }] : []),
           ...(canCheck ? [{ id: 'check', name: 'Çıktı / çıkmadı' }] : []),
@@ -794,7 +796,7 @@ export function FryForm({
             ? [
                 { id: 'loss', name: 'Ölüm' },
                 { id: 'split', name: 'Boylama / böl' },
-                { id: 'stock', name: 'Stoka aktar' },
+                { id: 'stock', name: 'Satış stokuna aktar' },
               ]
             : []),
           ...(batch.pairId &&
@@ -858,8 +860,9 @@ export function FryForm({
           ? { outcome: outcome as 'swimming' | 'failed' | 'pending' }
           : {}),
         ...(needsTarget ? destination(target) : {}),
-        ...(['stock', 'grade', 'split', 'transfer'].includes(action) && grade ? { grade } : {}),
-        ...(action === 'stock' ? { price: parseNumber(price) } : {}),
+        ...((newStock || ['grade', 'split', 'transfer'].includes(action)) && grade ? { grade } : {}),
+        ...(action === 'stock' && stockId ? { stockId } : {}),
+        ...(action === 'stock' && price.trim() ? { price: parseNumber(price) } : {}),
         note,
       });
       onClose();
@@ -883,7 +886,11 @@ export function FryForm({
         options={options}
         onChange={v => {
           setAction(v as BatchAction);
-          setGrade(['transfer', 'split'].includes(v) ? '' : batch.grade || 'Piç');
+          setGrade(v === 'stock' ? 'Satış' : ['transfer', 'split'].includes(v) ? '' : batch.grade || 'Piç');
+          setTarget('');
+          setMergeTarget('');
+          setStockId('');
+          setPrice('');
           if (v !== 'check' && kind === 'unknown') setKind('estimated');
           if (v === 'reopenHatch') {
             setQty('');
@@ -906,7 +913,7 @@ export function FryForm({
             return;
           }
           setQty(
-            v === 'loss' || v === 'split' || v === 'transfer'
+            ['loss', 'split', 'transfer', 'stock'].includes(v)
               ? ''
               : batch.quantity != null
                 ? String(batch.quantity)
@@ -977,6 +984,21 @@ export function FryForm({
           )}
         </>
       )}
+      {action === 'stock' && (
+        <Choice
+          label="Hedef satış stoku"
+          value={stockId}
+          options={[
+            { id: '', name: 'Yeni satış stoku' },
+            ...d.current.stocks.flatMap(s => s.id && canReceiveFryStock(s, batch) ? [{
+              id: s.id,
+              name: locationName(d.current.tanks.find(t => t.id === s.tankId), s.sectionId) +
+                ' · ' + stockLabel(s) + ' · ' + s.quantity + ' adet',
+            }] : []),
+          ]}
+          onChange={setStockId}
+        />
+      )}
       {needsTarget && action !== 'stock' && (
         <View style={ui.row}>
           {targets
@@ -1038,7 +1060,7 @@ export function FryForm({
           keyboardType="number-pad"
         />
       )}
-      {(['stock', 'grade', 'split'].includes(action) || (action === 'transfer' && batch.stage !== 'eggs')) && (
+      {(newStock || ['grade', 'split'].includes(action) || (action === 'transfer' && batch.stage !== 'eggs')) && (
         <>
           <Choice
             label={action === 'split' ? 'Ayrılan grubun boyu' : 'Boy'}
@@ -1046,13 +1068,15 @@ export function FryForm({
             options={[...(['transfer', 'split'].includes(action) ? [{ id: '', name: 'Otomatik / mevcut boy' }] : []), ...grades.map(g => ({ id: g, name: gradeLabel(g) }))]}
             onChange={setGrade}
           />
-          {action === 'stock' && <Field
-            label="Tahmini birim fiyat"
-            value={price}
-            onChangeText={setPrice}
-            keyboardType="decimal-pad"
-          />}
         </>
+      )}
+      {action === 'stock' && (
+        <Field
+          label="Tahmini satış fiyatı · TL (isteğe bağlı)"
+          value={price}
+          onChangeText={setPrice}
+          keyboardType="decimal-pad"
+        />
       )}
       <Field label="Not" value={note} onChangeText={setNote} />
       {error !== '' && <Text style={ui.error}>{error}</Text>}

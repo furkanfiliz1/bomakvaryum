@@ -1,3 +1,4 @@
+import type { FryBatch } from '../types/breeding';
 import type { StockPurpose, TankStock } from '../types/tank';
 
 export const purposeLabels: Record<StockPurpose, string> = {
@@ -27,4 +28,14 @@ export function saleValueRowsByCount<
     exact: pricedRows.filter((stock) => !stock.estimated),
     estimated: pricedRows.filter((stock) => !!stock.estimated),
   };
+}
+
+export function canReceiveFryStock(stock: TankStock, batch: Pick<FryBatch, 'fishTypeId' | 'countKind'>) {
+  return batch.countKind !== 'unknown' &&
+    stock.fishTypeId === batch.fishTypeId &&
+    !!stock.estimated === (batch.countKind === 'estimated') &&
+    !stock.unknown &&
+    stock.origin !== 'purchase' &&
+    Number(stock.unitCost) === 0 &&
+    includedInSaleValue(stock);
 }

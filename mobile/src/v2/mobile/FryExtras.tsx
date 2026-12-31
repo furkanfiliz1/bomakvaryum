@@ -6,7 +6,7 @@ import { Btn, Card, Choice, Dialog, Field, ui } from './ui';
 import { errorMessage, parseNumber } from './model';
 import { breedingService } from '../services/breedingService';
 import type { FryBatch, FryCheck, FryMovement, CountKind } from '../types/breeding';
-import { batchCount, countLabels, daysSince, hatchOutcomeLabels } from '../utils/breeding';
+import { batchCount, countLabels, fryMovementAge, hatchOutcomeLabels } from '../utils/breeding';
 import { destination, fryTankOptions, gradeLabel, locationName } from '../utils/partitions';
 import { displayDate } from '../utils/reportPeriod';
 type Close = { onClose: () => void };
@@ -185,7 +185,7 @@ export function FryHistory({ batch, onClose }: Close & { batch: FryBatch }) {
           <Card key={r.id}>
             <View style={ui.between}>
               <Text style={ui.label}>{names[r.type] || r.type}</Text>
-              <Text style={ui.muted}>{displayDate(r.date)}{r.type === 'transfer' ? r.ageUncertain || batch.mixedAges ? ' · Karışık yaş' : typeof r.ageDays === 'number' ? ' · ' + r.ageDays + '. gün' : batch.eggCollectedOn && daysSince(batch.eggCollectedOn, r.date) != null && daysSince(batch.eggCollectedOn, r.date)! >= 0 ? ' · ' + daysSince(batch.eggCollectedOn, r.date) + '. gün' : '' : ''}</Text>
+              <Text style={ui.muted}>{displayDate(r.date)}{fryMovementAge(r, batch) && ' · ' + fryMovementAge(r, batch)}</Text>
             </View>
             {r.quantity != null && (
               <Text style={ui.text}>

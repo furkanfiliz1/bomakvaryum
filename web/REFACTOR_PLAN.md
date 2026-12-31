@@ -515,3 +515,9 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 ## 31 Aralık · Hatalı Çıkmadı sonrası partiyi geri açma (#6, #7)
 
 Web ve mobil Yavru Takibi işlem menüsünden, Çıkmadı nedeniyle kapanmış kaynak parti hedef tank/bölme ve güncel net/tahmini adetle geri açılır. Parti ve çift geçmişindeki etkin sonuç aynı transaction içinde güncellenir. Güncel sayım fiziksel partiye, doğrulanmış çıkım adedi ise tarihsel kayda aittir. Önceki sonuç, hedef, adet ve gerekçe geçmişte kalır. Odaklı web/mobil testleri ve sentetik doğrulama geçti. Manuel test ve CI sonucu PR'dan izlenir.
+
+## Üretim ve tank transferi (#8, #9)
+
+- Web ve Expo V2'de mevcut veya yeni satış stokuna aktarım, sayım niteliğini ve kaynak parti bağını korur.
+- Bölme hareketi kaynak ve hedef parti geçmişinde görünür. Birleştirme ve satış stoku hareketlerinde önceki ve sonraki adet ile gerçek hedef konumu kaydedilir.
+- Test kabulünde kısmi bölme, farklı sayım türleriyle birleştirme, satışa hazır ve kısmi stok aktarımını iki istemci arasında doğrulayın.

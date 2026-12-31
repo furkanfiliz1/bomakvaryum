@@ -10,7 +10,7 @@ import { productionTaskService } from '../../services/productionTaskService';
 import { ProductionTaskDialog } from './ProductionTaskDialog';
 import type { ProductionTaskState } from '../../types/breeding';
 import type { ProductionTask } from '../../utils/breeding';
-import { includedInSaleValue } from '../../utils/stockPurpose';
+import { canReceiveFryStock } from '../../utils/stockPurpose';
 import {
   locations,
   fryTankOptions,
@@ -72,6 +72,7 @@ import {
   PairTankFilter,
   countLabels,
   daysSince,
+  fryMovementAge,
   canReopenFailedHatch,
   hatchOutcomeLabels,
   pairHatchSummary,
@@ -1059,6 +1060,8 @@ export function BreedingEditor({
   done: () => void;
 }) {
   const [mode, setMode] = useState<Mode>(editor.mode);
+  const [stockId, setStockId] = useState('');
+  const newStock = mode === 'stock' && !stockId;
   const [correctedOutcome, setCorrectedOutcome] = useState<'swimming' | 'failed'>(
     editor.batch && effectiveFirstCheck(editor.batch)?.outcome === 'failed' ? 'failed' : 'swimming',
   );
@@ -1146,7 +1149,7 @@ export function BreedingEditor({
           ]
         : locations(data.availableTanks),
       mode === 'spawn' ? 'Yumurta yeri / hedef tank' : 'Tank',
-      pairFields || ['spawn', 'transfer', 'split', 'growout', 'stock', 'reopenHatch'].includes(mode),
+      pairFields || newStock || ['spawn', 'transfer', 'split', 'growout', 'reopenHatch'].includes(mode),
     ),
     quantity: fields.number
       .nullable()
@@ -1177,32 +1180,14 @@ export function BreedingEditor({
     grade: select(
       [...(['transfer', 'split'].includes(mode) ? [{ id: '', name: 'Otomatik / mevcut boy' }] : []), ...grades.map((id) => ({ id, name: gradeLabel(id) }))],
       mode === 'grade' ? 'Yeni yavru boyu' : mode === 'split' ? 'Ayrılan grubun boyu' : 'Boy grubu · yeni hedef',
-      ['stock', 'grade', 'split'].includes(mode) || (mode === 'transfer' && batch?.stage !== 'eggs'),
+      newStock || ['grade', 'split'].includes(mode) || (mode === 'transfer' && batch?.stage !== 'eggs'),
     ),
     price: fields.number
       .nullable()
       .label('Tahmini satış fiyatı · TL (isteğe bağlı)')
       .meta({ visible: mode === 'stock' }),
-    stockId: select(
-      data.stocks
-        .filter(
-          (s) =>
-            s.fishTypeId === batch?.fishTypeId &&
-            !!s.estimated === (batch?.countKind === 'estimated') &&
-            !s.unknown &&
-            s.origin !== 'purchase' &&
-            s.unitCost === 0 &&
-            includedInSaleValue(s),
-        )
-        .map((s) => ({
-          id: s.id!,
-          name: (s.tankName || s.tankId) + ' · ' + stockLabel(s) + ' · ' + s.quantity + ' adet',
-        })),
-      'Hedef satış stoku',
-      mode === 'stock',
-    ),
     targetBatchId: select(
-      data.batches
+      data.openBatches
         .filter(
           (b) =>
             b.id !== batch?.id &&
@@ -1265,7 +1250,6 @@ export function BreedingEditor({
               : mode === 'spawn'
                 ? 'exact'
                 : 'estimated',
-      stockId: '',
       grade: mode === 'stock' ? 'Satış' : ['transfer', 'split'].includes(mode) ? '' : batch?.grade || '',
       price: null,
       targetBatchId: '',
@@ -1298,7 +1282,7 @@ export function BreedingEditor({
             pairCode: v.pairCode,
             maleFishId: String(v.maleFishId || ''),
             femaleFishId: String(v.femaleFishId || ''),
-            ...destination(String(v.tankId || '')),
+            ...(!stockId ? destination(String(v.tankId || '')) : {}),
             isActive: v.active === 'yes',
             notes: v.notes,
           },
@@ -1320,7 +1304,7 @@ export function BreedingEditor({
                   pairCode: v.pairCode,
                   maleFishId: String(v.maleFishId || ''),
                   femaleFishId: String(v.femaleFishId || ''),
-                  ...destination(String(v.tankId || '')),
+                  ...(!stockId ? destination(String(v.tankId || '')) : {}),
                   isActive: true,
                   notes: v.notes,
                 },
@@ -1353,10 +1337,10 @@ export function BreedingEditor({
           ...(mode === 'correctCheck' ? { outcome: correctedOutcome } : {}),
           ...(v.quantity != null && (mode !== 'check' || v.outcome === 'swimming') ? { quantity: v.quantity } : {}),
           countKind: v.countKind as CountKind,
-          ...destination(String(v.tankId || '')),
-          ...(['stock', 'grade', 'split', 'transfer'].includes(mode) && v.grade ? { grade: String(v.grade) } : {}),
+          ...(!stockId ? destination(String(v.tankId || '')) : {}),
+          ...((newStock || ['grade', 'split', 'transfer'].includes(mode)) && v.grade ? { grade: String(v.grade) } : {}),
           ...(mode === 'stock' && v.price != null ? { price: v.price } : {}),
-          stockId: String(v.stockId || ''),
+          ...(mode === 'stock' && stockId ? { stockId } : {}),
           targetBatchId: String(v.targetBatchId || ''),
         };
         await breedingService.move(batch!.id, operation.current, input);
@@ -1455,7 +1439,8 @@ export function BreedingEditor({
                 form.setValue('grade', e.target.value === 'stock' ? 'Satış' : ['transfer', 'split'].includes(e.target.value) ? '' : batch.grade || '');
                 form.setValue('tankId', '');
                 form.setValue('targetBatchId', '');
-                form.setValue('stockId', '');
+                setStockId('');
+                form.setValue('price', null);
                 form.setValue('notes', '');
               }}
               sx={{ my: 2 }}
@@ -1545,7 +1530,26 @@ export function BreedingEditor({
             belirleyerek yeni stok açabilirsin. Net/tahmini sayım niteliği korunur.
           </Alert>
         )}
-        {!saving && (pairFields || fryTargets || mode === 'stock') && (
+        {mode === 'stock' && batch && (
+          <TextField
+            select
+            fullWidth
+            size="small"
+            label="Hedef satış stoku"
+            value={stockId}
+            onChange={(event) => setStockId(event.target.value)}
+            InputLabelProps={{ shrink: true }}
+            SelectProps={{ displayEmpty: true }}
+          >
+            <MenuItem value="">Yeni satış stoku</MenuItem>
+            {data.stocks.filter((stock) => stock.id && canReceiveFryStock(stock, batch)).map((stock) => (
+              <MenuItem key={stock.id} value={stock.id}>
+                {locationName(data.tanks.find((tank) => tank.id === stock.tankId), stock.sectionId)} · {stockLabel(stock)} · {stock.quantity} adet
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
+        {!saving && (pairFields || fryTargets || newStock) && (
           <VisualTarget
             tanks={data.availableTanks}
             options={fryTargets ?? locations(data.availableTanks)}
@@ -1665,7 +1669,7 @@ function BatchHistory({ batch, tanks }: { batch: FryBatch; tanks: Tank[] }) {
             {m.resultingGrade && m.previousGrade !== m.resultingGrade &&
               ' · Boy: ' + (gradeLabel(m.previousGrade || undefined) || 'Belirtilmedi') + ' → ' + gradeLabel(m.resultingGrade)}
             {m.sourceTankId && m.tankId && ' · Kaynak: ' + locationName(tanks.find((t) => t.id === m.sourceTankId), m.sourceSectionId)}
-            {m.type === 'transfer' && (m.ageUncertain || batch.mixedAges ? ' · Karışık yaş' : typeof m.ageDays === 'number' ? ' · ' + m.ageDays + '. gün' : batch.eggCollectedOn && daysSince(batch.eggCollectedOn, m.date) != null && daysSince(batch.eggCollectedOn, m.date)! >= 0 ? ' · ' + daysSince(batch.eggCollectedOn, m.date) + '. gün' : '')}
+            {fryMovementAge(m, batch) && ' · ' + fryMovementAge(m, batch)}
             {m.previousCheckpoint &&
               m.correctedCheckpoint &&
               ` · önce ${'outcome' in m.previousCheckpoint ? hatchOutcomeLabels[m.previousCheckpoint.outcome as FryCheck['outcome']] + ' · ' : ''}${batchCount(m.previousCheckpoint)} → sonra ${'outcome' in m.correctedCheckpoint ? hatchOutcomeLabels[m.correctedCheckpoint.outcome as FryCheck['outcome']] + ' · ' : ''}${batchCount(m.correctedCheckpoint)}`}

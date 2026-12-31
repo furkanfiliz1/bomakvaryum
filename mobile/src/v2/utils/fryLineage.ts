@@ -19,9 +19,9 @@ export function mergeFryLineage(rows: FryLineage[]): FryLineage {
     ageUncertain: rows.some((r) => r.ageUncertain || !r.fryAgeFrom),
   };
 }
-export function batchLineage(batch: FryBatch): FryLineage {
+export function batchLineage(batch: FryBatch): FryLineage & { frySourceIds: string[] } {
   return {
-    frySourceIds: [...new Set([batch.id, ...(batch.sourceBatchIds || [])])],
+    frySourceIds: [...new Set([batch.id, ...(batch.parentBatchId ? [batch.parentBatchId] : []), ...(batch.sourceBatchIds || [])])],
     ...(batch.freeSwimmingOn
       ? { fryAgeFrom: batch.freeSwimmingOn, fryAgeThrough: batch.freeSwimmingThrough || batch.freeSwimmingOn }
       : {}),

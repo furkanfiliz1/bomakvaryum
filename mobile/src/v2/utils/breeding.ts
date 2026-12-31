@@ -1,5 +1,5 @@
 import { calendarDay } from './reportPeriod';
-import { BreedingPair, CountKind, FryBatch, SpawnEvent } from '../types/breeding';
+import type { BreedingPair, CountKind, FryBatch, FryMovement, SpawnEvent } from '../types/breeding';
 export const countLabels: Record<CountKind, string> = { unknown: 'Sayılmadı', estimated: 'Tahmini', exact: 'Net' };
 export function batchCount(batch: Pick<FryBatch, 'quantity' | 'countKind'>) {
   return batch.countKind === 'unknown' || batch.quantity == null
@@ -320,3 +320,11 @@ export function legacyFryRows(
 
 
 
+
+export function fryMovementAge(movement: FryMovement, batch: FryBatch) {
+  if (movement.type !== 'transfer' && movement.type !== 'split') return '';
+  if (typeof movement.ageDays === 'number') return movement.ageDays + '. gün';
+  if (movement.ageUncertain || batch.mixedAges || batch.ageUncertain) return 'Yaş belirsiz';
+  const age = batch.eggCollectedOn ? daysSince(batch.eggCollectedOn, movement.date) : null;
+  return age != null && age >= 0 ? age + '. gün' : '';
+}

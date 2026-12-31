@@ -1,7 +1,7 @@
 import { batchLineage, mergeFryLineage } from '../utils/fryLineage';
 import { grades, stockKey, intakeKey } from '../utils/partitions';
 import type { Tank, TankStock } from '../types/tank';
-import { includedInSaleValue } from '../utils/stockPurpose';
+import { canReceiveFryStock } from '../utils/stockPurpose';
 import { activeTank } from './layoutService';
 import { locationName, resolveSection } from '../utils/partitions';
 import {
@@ -492,7 +492,9 @@ export const breedingService = {
       const timingWarning =
         (batch.eggCollectedOn && input.date < batch.eggCollectedOn) ||
         (batch.freeSwimmingOn && input.date < batch.freeSwimmingOn);
-      let destinationStockId = input.stockId;
+      let destinationStockId = input.type === 'stock' ? input.stockId : undefined;
+      let movementTankId = input.tankId;
+      let movementSectionId = input.sectionId || 'main';
       const update: Partial<FryBatch> = { updatedAt: Timestamp.now() };
       let previousCheckpoint: FryCheck | GrowoutCheckpoint | undefined;
       let correctedCheckpoint: FryCheck | GrowoutCheckpoint | undefined;
@@ -761,13 +763,20 @@ export const breedingService = {
           target.mixedAges ||
           batch.mixedAges;
         const sourceBatchIds = [
-          ...new Set([...(target.sourceBatchIds || [input.targetBatchId]), ...(batch.sourceBatchIds || [batchId])]),
+          ...new Set([
+            ...batchLineage({ ...target, id: input.targetBatchId }).frySourceIds,
+            ...batchLineage({ ...batch, id: batchId }).frySourceIds,
+          ]),
         ];
         if ([batch, target].some((b) => b.trackingVersion === 1 && !b.productionReleased && b.quantity! > 0))
           throw Error('Karıştırmadan önce iki kaynak partinin ilk büyütmeye çıkış ölçümünü kaydedin.');
+        const quantity = wholeQuantity(wholeQuantity(target.quantity, true) + wholeQuantity(batch.quantity, true), true);
+        const countKind = target.countKind === 'exact' && batch.countKind === 'exact' ? 'exact' : 'estimated';
+        movementTankId = target.tankId;
+        movementSectionId = target.sectionId || 'main';
         tx.update(targetRef, {
-          quantity: wholeQuantity(wholeQuantity(target.quantity, true) + wholeQuantity(batch.quantity, true), true),
-          countKind: target.countKind === 'exact' && batch.countKind === 'exact' ? 'exact' : 'estimated',
+          quantity,
+          countKind,
           stage: 'growing',
           mixedAges: !!mixed,
           ageUncertain: uncertain,
@@ -788,6 +797,24 @@ export const breedingService = {
             .slice(-1)[0],
           freeSwimmingThrough: swimThrough[swimThrough.length - 1] || null,
           updatedAt: Timestamp.now(),
+        });
+        tx.set(ref('fryMovements', operationId + '-received'), {
+          batchId: input.targetBatchId,
+          type: 'merge',
+          sourceBatchId: batchId,
+          quantity: batch.quantity,
+          countKind: batch.countKind,
+          previousQuantity: target.quantity,
+          previousCountKind: target.countKind,
+          resultingQuantity: quantity,
+          resultingCountKind: countKind,
+          sourceTankId: batch.tankId,
+          sourceSectionId: batch.sectionId || 'main',
+          tankId: movementTankId,
+          sectionId: movementSectionId,
+          date: input.date,
+          note: input.note,
+          createdAt: Timestamp.now(),
         });
         update.quantity = 0;
         update.stage = 'closed';
@@ -818,15 +845,7 @@ export const breedingService = {
         const stock = await tx.get(stockRef);
         const s = stock.data() as TankStock | undefined;
         if (input.stockId && !s) throw Error('Seçilen hedef stok artık yok. Yeniden seçin.');
-        if (
-          s &&
-          (s.fishTypeId !== batch.fishTypeId ||
-            !!s.estimated !== (batch.countKind === 'estimated') ||
-            s.unknown ||
-            s.origin === 'purchase' ||
-            !includedInSaleValue(s) ||
-            Number(s.unitCost) !== 0)
-        )
+        if (s && !canReceiveFryStock(s, batch))
           throw new Error('Aynı tür ve sayım niteliğinde, satışa ayrılmış kendi üretim stoku seçin.');
         if (!s && (!input.tankId || !input.grade || !grades.includes(input.grade)))
           throw Error('Yeni stok için hedef tank ve boy seçin.');
@@ -834,6 +853,8 @@ export const breedingService = {
         const sectionId = s?.sectionId || input.sectionId || 'main';
         const dest = await activeTank(tx, tankId, sectionId);
         if (s && s.inventoryId !== dest.inventoryId) throw Error('Arşiv stoku seçilemez.');
+        movementTankId = tankId;
+        movementSectionId = sectionId;
         const price = input.price ?? s?.estimatedPrice ?? 0;
         if (!Number.isFinite(price) || price < 0) throw Error('Geçerli bir tahmini fiyat girin.');
         tx.set(stockRef, {
@@ -862,6 +883,13 @@ export const breedingService = {
       }
       if ((input.type === 'stock' || input.type === 'split' || input.type === 'loss') && update.quantity === 0)
         update.stage = 'closed';
+      const physicalTransfer = input.type === 'transfer' || input.type === 'split';
+      const ageDays = physicalTransfer && batch.eggCollectedOn ? daysSince(batch.eggCollectedOn, input.date) : null;
+      const transferAge = physicalTransfer && (batch.mixedAges || batch.ageUncertain)
+        ? { ageUncertain: true }
+        : ageDays != null && ageDays >= 0
+          ? { ageDays }
+          : {};
       if (input.type === 'split') {
         const childId = operationId;
         const child = { ...batch };
@@ -884,17 +912,24 @@ export const breedingService = {
           createdAt: Timestamp.now(),
           updatedAt: Timestamp.now(),
         });
-      }
-      if (input.type === 'merge')
         tx.set(ref('fryMovements', operationId + '-received'), {
-          batchId: input.targetBatchId,
-          type: 'merge',
+          batchId: childId,
+          type: 'split',
           sourceBatchId: batchId,
-          quantity: batch.quantity,
+          quantity: n,
+          countKind: batch.countKind,
+          ...(destinationGrade || batch.grade ? { grade: destinationGrade || batch.grade } : {}),
+          sourceTankId: batch.tankId,
+          sourceSectionId: batch.sectionId || 'main',
+          tankId: movementTankId,
+          sectionId: movementSectionId,
           date: input.date,
           note: input.note,
+          ...transferAge,
+          ...(timingWarning ? { timingWarning: true } : {}),
           createdAt: Timestamp.now(),
         });
+      }
       tx.update(snapshot.ref, update);
       tx.set(ref('fryMovements', operationId), {
         batchId,
@@ -903,10 +938,14 @@ export const breedingService = {
         note: input.note,
         ...(timingWarning ? { timingWarning: true } : {}),
         ...(correctedCheckpoint ? { previousCheckpoint, correctedCheckpoint } : {}),
-        ...(n !== undefined ? { quantity: n } : input.type === 'transfer' && input.quantity != null ? { quantity: update.quantity } : {}),
-        ...(input.countKind ? { countKind: input.countKind } : {}),
+        ...(n !== undefined ? { quantity: n } : {}),
+        ...(input.type === 'merge' ? { quantity: batch.quantity } : {}),
+        ...(input.type === 'transfer' && input.quantity != null ? { quantity: update.quantity } : {}),
+        ...(['loss', 'split', 'merge', 'stock'].includes(input.type)
+          ? { countKind: batch.countKind }
+          : update.countKind ? { countKind: update.countKind } : {}),
         ...(['grade', 'transfer', 'split'].includes(input.type) && destinationGrade ? { grade: destinationGrade } : {}),
-        ...(['count', 'loss', 'grade', 'transfer', 'split', 'reopenHatch'].includes(input.type) ? {
+        ...(['count', 'loss', 'grade', 'transfer', 'split', 'merge', 'stock', 'reopenHatch'].includes(input.type) ? {
           previousQuantity: batch.quantity ?? null,
           previousCountKind: batch.countKind,
           previousGrade: batch.grade || null,
@@ -916,9 +955,8 @@ export const breedingService = {
           resultingCountKind: update.countKind ?? batch.countKind,
           resultingGrade: update.grade ?? batch.grade ?? null,
         } : {}),
-        ...(input.type === 'transfer' && batch.eggCollectedOn && !batch.mixedAges && !batch.ageUncertain && daysSince(batch.eggCollectedOn, input.date) != null && daysSince(batch.eggCollectedOn, input.date)! >= 0 ? { ageDays: daysSince(batch.eggCollectedOn, input.date) } : {}),
-        ...(input.type === 'transfer' && (batch.mixedAges || batch.ageUncertain) ? { ageUncertain: true } : {}),
-        ...(input.tankId ? { tankId: input.tankId, sectionId: input.sectionId || 'main' } : {}),
+        ...transferAge,
+        ...(movementTankId ? { tankId: movementTankId, sectionId: movementSectionId } : {}),
         ...(destinationStockId && input.type === 'stock' ? { stockId: destinationStockId } : {}),
         ...(input.targetBatchId ? { targetBatchId: input.targetBatchId } : {}),
         ...(input.type === 'split' ? { childBatchId: operationId } : {}),
