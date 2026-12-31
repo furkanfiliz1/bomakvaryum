@@ -350,7 +350,7 @@ export function FryList({
             d.ready &&
             (batch.stage !== 'closed' ||
               batch.growoutCheckpoint ||
-              (batch.firstCheck?.outcome === 'swimming' &&
+              (batch.firstCheck &&
                 !batch.parentBatchId));
           return actionable
             ? [
@@ -405,7 +405,7 @@ export function FryList({
           {d.ready &&
             (selected.stage !== 'closed' ||
               selected.growoutCheckpoint ||
-              (selected.firstCheck?.outcome === 'swimming' &&
+              (selected.firstCheck &&
                 !selected.parentBatchId)) && (
               <Button
                 onPress={() => {

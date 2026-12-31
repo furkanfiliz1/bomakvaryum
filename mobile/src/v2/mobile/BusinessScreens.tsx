@@ -9,7 +9,7 @@ import { Text, View, TouchableOpacity, TextInput } from 'react-native';
 import { useDataV2, operationId } from './data';
 import { Btn, Card, Choice, Dialog, Field, Page, ui, money } from './ui';
 import { calendarDay, displayDate, inPeriod } from '../utils/reportPeriod';
-import { batchCount, countLabels, validDay } from '../utils/breeding';
+import { batchCount, countLabels, effectiveFirstCheck, validDay } from '../utils/breeding';
 import {
   destination,
   fryTankOptions,
@@ -463,8 +463,7 @@ export function ProductionScreen({
                     !d.ready ||
                     (b.stage === 'closed' &&
                       !b.growoutCheckpoint &&
-                      (b.firstCheck?.outcome !== 'swimming' ||
-                        !!b.parentBatchId))
+                      (!b.firstCheck || !!b.parentBatchId))
                   }
                   onPress={() => setBatch(b)}
                 />
@@ -706,14 +705,17 @@ export function FryForm({
           : 'count'),
   );
   const [date, setDate] = useState(calendarDay(new Date()));
+  const initialMeasurement = action === 'correctCheck' ? effectiveFirstCheck(batch)
+    : action === 'correctGrowout' ? batch.growoutCorrection || batch.growoutCheckpoint : batch;
   const [qty, setQty] = useState(
-    initial === 'transfer' || initial === 'loss' ? '' : batch.quantity != null ? String(batch.quantity) : '',
+    initial === 'transfer' || initial === 'loss' || initialMeasurement?.quantity == null
+      ? '' : String(initialMeasurement.quantity),
   );
   const [kind, setKind] = useState<CountKind>(
-    batch.countKind === 'exact' ? 'exact' : 'estimated',
+    initialMeasurement?.countKind === 'exact' ? 'exact' : 'estimated',
   );
   const [outcome, setOutcome] = useState(
-    batch.freeSwimmingOn ? 'swimming' : 'pending',
+    action === 'correctCheck' ? effectiveFirstCheck(batch)?.outcome || 'swimming' : batch.freeSwimmingOn ? 'swimming' : 'pending',
   );
   const [note, setNote] = useState('');
   const [target, setTarget] = useState('');
@@ -738,12 +740,12 @@ export function FryForm({
         resolveSection(tank, batch.sectionId)?.id,
   );
   const check = action === 'check';
+  const correctCheck = action === 'correctCheck';
   const needsTarget = ['transfer', 'split', 'growout', 'stock'].includes(
     action,
   );
   const needsCount =
     [
-      'correctCheck',
       'correctGrowout',
       'count',
       'transfer',
@@ -752,19 +754,19 @@ export function FryForm({
       'growout',
       'stock',
     ].includes(action) ||
-    (check && outcome === 'swimming');
+    ((check || correctCheck) && outcome === 'swimming');
   const countKindNeeded =
     ['correctCheck', 'correctGrowout', 'check', 'growout', 'count', 'transfer'].includes(
       action,
     ) &&
-    (!check || outcome === 'swimming');
+    (!(check || correctCheck) || outcome === 'swimming');
   const canMove =
     batch.quantity != null &&
     batch.quantity > 0 &&
     batch.countKind !== 'unknown';
   const options = [
-    ...(batch.firstCheck?.outcome === 'swimming' && !batch.parentBatchId
-      ? [{ id: 'correctCheck', name: 'İlk ölçümü düzelt' }]
+    ...(batch.firstCheck && !batch.parentBatchId
+      ? [{ id: 'correctCheck', name: 'Çıkım sonucunu düzelt' }]
       : []),
     ...(batch.growoutCheckpoint
       ? [{ id: 'correctGrowout', name: 'Büyütme ölçümünü düzelt' }]
@@ -850,7 +852,7 @@ export function FryForm({
         ...(needsCount && (check ? outcome === 'swimming' && kind !== 'unknown' && qty.trim() : action !== 'transfer' || qty.trim())
           ? { quantity: parseNumber(qty, true) }
           : {}),
-        ...(check
+        ...(check || correctCheck
           ? { outcome: outcome as 'swimming' | 'failed' | 'pending' }
           : {}),
         ...(needsTarget ? destination(target) : {}),
@@ -881,6 +883,14 @@ export function FryForm({
           setAction(v as BatchAction);
           setGrade(['transfer', 'split'].includes(v) ? '' : batch.grade || 'Piç');
           if (v !== 'check' && kind === 'unknown') setKind('estimated');
+          if (v === 'correctCheck') {
+            const previous = effectiveFirstCheck(batch);
+            setOutcome(previous?.outcome || 'swimming');
+            setKind(previous?.countKind === 'exact' ? 'exact' : 'estimated');
+            setQty(previous?.quantity == null ? '' : String(previous.quantity));
+            setNote('');
+            return;
+          }
           if (v.startsWith('correct')) {
             setQty('');
             setNote('');
@@ -913,8 +923,13 @@ export function FryForm({
       )}
       {action.startsWith('correct') && (
         <Text style={ui.muted}>
-          Yalnız ölçüm geçmişi düzelir. Güncel adet değişmez.
+          Geçmiş kayıt düzelir. Güncel adet ve tank değişmez.
         </Text>
+      )}
+      {correctCheck && (
+        <Choice label="Düzeltilmiş çıkım sonucu" value={outcome}
+          options={[{ id: 'swimming', name: 'Çıktı' }, { id: 'failed', name: 'Çıkmadı' }]}
+          onChange={setOutcome} />
       )}
       {check && (
         <>

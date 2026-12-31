@@ -99,7 +99,7 @@ const actions: Record<BatchAction, string> = {
   merge: 'Partileri birleştir',
   check: 'Çıktı / çıkmadı',
   growout: 'İlk büyütmeye çıkış',
-  correctCheck: 'İlk kontrol sayımını düzelt',
+  correctCheck: 'Çıkım sonucunu düzelt',
   correctGrowout: 'Büyütmeye çıkış sayımını düzelt',
 };
 type Mode = 'pair' | 'spawn' | 'endPair' | 'replaceMale' | 'replaceFemale' | BatchAction;
@@ -1057,6 +1057,9 @@ export function BreedingEditor({
   done: () => void;
 }) {
   const [mode, setMode] = useState<Mode>(editor.mode);
+  const [correctedOutcome, setCorrectedOutcome] = useState<'swimming' | 'failed'>(
+    editor.batch && effectiveFirstCheck(editor.batch)?.outcome === 'failed' ? 'failed' : 'swimming',
+  );
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const operation = useRef(editor.id);
@@ -1158,16 +1161,15 @@ export function BreedingEditor({
           'stock',
           'check',
           'growout',
-          'correctCheck',
           'correctGrowout',
-        ].includes(mode),
+        ].includes(mode) || (mode === 'correctCheck' && correctedOutcome === 'swimming'),
       }),
     countKind: select(
       Object.entries(countLabels)
         .filter(([key]) => mode === 'spawn' || key !== 'unknown')
         .map(([id, name]) => ({ id, name })),
       'Sayım türü',
-      ['spawn', 'count', 'transfer', 'check', 'growout', 'correctCheck', 'correctGrowout'].includes(mode),
+      ['spawn', 'count', 'transfer', 'check', 'growout', 'correctGrowout'].includes(mode) || (mode === 'correctCheck' && correctedOutcome === 'swimming'),
     ),
     grade: select(
       [...(['transfer', 'split'].includes(mode) ? [{ id: '', name: 'Otomatik / mevcut boy' }] : []), ...grades.map((id) => ({ id, name: gradeLabel(id) }))],
@@ -1344,6 +1346,7 @@ export function BreedingEditor({
           date: v.date || calendarDay(new Date()),
           note: v.notes,
           ...(mode === 'check' ? { outcome: v.outcome as FryCheck['outcome'] } : {}),
+          ...(mode === 'correctCheck' ? { outcome: correctedOutcome } : {}),
           ...(v.quantity != null && (mode !== 'check' || v.outcome === 'swimming') ? { quantity: v.quantity } : {}),
           countKind: v.countKind as CountKind,
           ...destination(String(v.tankId || '')),
@@ -1459,7 +1462,7 @@ export function BreedingEditor({
                     value={id}
                     disabled={
                       id === 'correctCheck'
-                        ? !batch.firstCheck || !!batch.parentBatchId || batch.firstCheck.outcome !== 'swimming'
+                        ? !batch.firstCheck || !!batch.parentBatchId
                         : id === 'correctGrowout'
                           ? !batch.growoutCheckpoint
                           : false
@@ -1487,9 +1490,16 @@ export function BreedingEditor({
             Eş değişikliği için çift detayındaki Erkeği değiştir / Dişiyi değiştir işlemini kullan.
           </Alert>
         )}
+        {mode === 'correctCheck' && (
+          <TextField select fullWidth size="small" label="Düzeltilmiş çıkım sonucu" value={correctedOutcome}
+            onChange={(event) => setCorrectedOutcome(event.target.value as 'swimming' | 'failed')}>
+            <MenuItem value="swimming">Çıktı</MenuItem>
+            <MenuItem value="failed">Çıkmadı</MenuItem>
+          </TextField>
+        )}
         {mode.startsWith('correct') && (
           <Alert severity="info" sx={{ mb: 2 }}>
-            Yalnız geçmiş ölçümün adet/sayım niteliği düzeltilir. İlk değer ve düzeltme nedeni geçmişte korunur. Güncel
+            Geçmiş kayıt ve çift değerlendirmesi güncellenir. Önceki değer ve düzeltme nedeni geçmişte korunur. Güncel
             stok, tank, yumurta/serbest yüzüş tarihi ve gerçekleşmiş satışlar değişmez.
           </Alert>
         )}
@@ -1645,7 +1655,7 @@ function BatchHistory({ batch, tanks }: { batch: FryBatch; tanks: Tank[] }) {
             {m.type === 'transfer' && (m.ageUncertain || batch.mixedAges ? ' · Karışık yaş' : typeof m.ageDays === 'number' ? ' · ' + m.ageDays + '. gün' : batch.eggCollectedOn && daysSince(batch.eggCollectedOn, m.date) != null && daysSince(batch.eggCollectedOn, m.date)! >= 0 ? ' · ' + daysSince(batch.eggCollectedOn, m.date) + '. gün' : '')}
             {m.previousCheckpoint &&
               m.correctedCheckpoint &&
-              ` · önce ${batchCount(m.previousCheckpoint)} → sonra ${batchCount(m.correctedCheckpoint)}`}
+              ` · önce ${'outcome' in m.previousCheckpoint ? hatchOutcomeLabels[m.previousCheckpoint.outcome as FryCheck['outcome']] + ' · ' : ''}${batchCount(m.previousCheckpoint)} → sonra ${'outcome' in m.correctedCheckpoint ? hatchOutcomeLabels[m.correctedCheckpoint.outcome as FryCheck['outcome']] + ' · ' : ''}${batchCount(m.correctedCheckpoint)}`}
             {m.tankId &&
               ' · ' +
                 locationName(
