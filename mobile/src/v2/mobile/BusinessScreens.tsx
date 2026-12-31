@@ -654,7 +654,7 @@ export function PairForm({ onClose }: { onClose: () => void }) {
   }
   return (
     <Dialog title="Damızlık çift ekle" onClose={onClose} busy={busy}>
-      {!busy && <VisualTarget options={tanks} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
+      {!busy && <VisualTarget options={tanks} value={target} onChange={setTarget} initiallyOpen={!target} stepByStep />}
       <Choice
         label="Boş tank / bölüm"
         options={tanks}
@@ -1436,7 +1436,7 @@ export function SaleEdit({
       <Field label="Satış tarihi" value={date} onChangeText={setDate} />
       {d.ready && !items.some(i => i.legacyStock) && (
         <>
-        <VisualTarget options={stockOptions} value={activeTarget} onChange={setStockTarget} selectionLabel="2D plandan stok seç" initiallyOpen={false} stepByStep />
+        <VisualTarget options={stockOptions} value={activeTarget} onChange={setStockTarget} selectionLabel="2D plandan stok seç" initiallyOpen={!activeTarget} stepByStep />
         {!!activeTarget && <Btn label="Tüm tankları göster" alt onPress={() => setStockTarget('')} />}
         <Choice
           label="Stoktan kalem ekle"
@@ -1774,7 +1774,7 @@ export function PairManage({
           {action === 'edit' && (
             <>
               <Field label="Çift kodu" value={code} onChangeText={setCode} />
-              {!busy && <VisualTarget options={options} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
+              {!busy && <VisualTarget options={options} value={target} onChange={setTarget} initiallyOpen={!target} stepByStep />}
               <Choice
                 label="Tank"
                 value={target}
@@ -1818,7 +1818,7 @@ export function PairManage({
                     options={fish}
                     onChange={setReplacement}
                   />
-                  {!busy && <VisualTarget options={options} value={target} onChange={setTarget} initiallyOpen={false} stepByStep />}
+                  {!busy && <VisualTarget options={options} value={target} onChange={setTarget} initiallyOpen={!target} stepByStep />}
                   <Choice
                     label="Tank"
                     value={target}

@@ -756,7 +756,7 @@ const TankStocksPage = () => {
         <Dialog className="bom-editor" open={openAddDialog} onClose={handleCloseAddDialog} maxWidth="sm" fullWidth>
           <DialogTitle>Yeni stok / üretim girişi</DialogTitle>
           <DialogContent sx={{ pt: 2 }}>
-            {openAddDialog && <VisualTarget tanks={tanks} options={locations(tanks)} value={entryTarget} onChange={setEntryTarget} occupancy={[...tankStocks, ...pairOccupancy(pairs), ...fryOccupancy(batches)]} initiallyOpen={false} stepByStep />}
+            {openAddDialog && <VisualTarget tanks={tanks} options={locations(tanks)} value={entryTarget} onChange={setEntryTarget} occupancy={[...tankStocks, ...pairOccupancy(pairs), ...fryOccupancy(batches)]} initiallyOpen={!entryTarget} stepByStep />}
             <SearchSelect
               label="Tank ve bölüm"
               options={locations(tanks)}

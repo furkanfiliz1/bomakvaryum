@@ -1,4 +1,6 @@
 import type { Plan, Published } from '../../../src/v2/types/layout';
+import type { ProductionTaskState } from '../../../src/v2/types/breeding';
+import type { SceneFilter } from '../../../src/v2/utils/sceneTour';
 import type { PilotData } from './session';
 
 export const viewerUrl =
@@ -16,6 +18,8 @@ export type PlacementSnapshot = Pick<
   rackId?: string;
   tankId?: string;
   sectionId?: string;
+  filter?: SceneFilter;
+  taskStates?: ProductionTaskState[];
 };
 
 export type ViewerEvent =

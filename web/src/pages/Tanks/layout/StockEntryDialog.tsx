@@ -365,7 +365,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
               share={(section?.share || 10000) / 10000}
             />
           </div>
-          {!busy && <VisualTarget tanks={tanks} options={options} value={targetKey} onChange={setTargetKey} occupancy={[...stocks, ...occupancy]} initiallyOpen={false} stepByStep />}
+          {!busy && <VisualTarget tanks={tanks} options={options} value={targetKey} onChange={setTargetKey} occupancy={[...stocks, ...occupancy]} initiallyOpen={!targetKey} stepByStep />}
           <div className="aq-entry-groups">
             {rows.map((r, i) => {
               const isOpen = expanded === r.id;

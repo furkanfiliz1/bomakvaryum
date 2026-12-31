@@ -29,6 +29,7 @@ type Props = Focus & {
   live: Tank[];
   stocks: TankStock[];
   indicators?: TankIndicators;
+  matchingKeys?: ReadonlySet<string>;
   rackLabels?: Record<string, string>;
   drawing?: 'floor' | 'room';
   selectedPoint: number;
@@ -108,6 +109,7 @@ export default function PlanCanvas({
   live,
   stocks,
   indicators,
+  matchingKeys,
   rackLabels,
   drawing,
   selectedPoint,
@@ -451,6 +453,10 @@ export default function PlanCanvas({
                   const t = liveById.get(p.id);
                   return t ? [t] : [];
                 });
+              const keys = visible.flatMap((t) => partitions(t).map((p) => t.id + '|' + p.id));
+              const matchCount = matchingKeys ? keys.filter((key) => matchingKeys.has(key)).length : undefined;
+              const hasControl = keys.some((key) => indicators?.[key]?.some((b) => b.short === 'Kontrol'));
+              const hasSale = keys.some((key) => indicators?.[key]?.some((b) => b.short === 'Satış'));
               const rackTransform = [roomTransform(owner), transform(r)].filter(Boolean).join(' ');
               const textAngle = (((r.angle + owner.angle - rm.angle) % 360) + 360) % 360;
               const summary = rackOccupancy(visible, stocks);
@@ -467,7 +473,7 @@ export default function PlanCanvas({
               const arrowX = -r.w / 2 + Math.min(10, r.w * 0.13);
               const arrowWidth = Math.min(8, r.w * 0.08);
               return (
-                <g key={r.id} data-object={r.id} transform={rackTransform} cursor={readOnly ? 'pointer' : 'move'}>
+                <g key={r.id} data-object={r.id} transform={rackTransform} cursor={readOnly ? 'pointer' : 'move'} opacity={matchCount === 0 ? 0.4 : 1}>
                   <rect
                     x={-r.w / 2}
                     y={-r.d / 2}
@@ -478,6 +484,13 @@ export default function PlanCanvas({
                     stroke={rack?.id === r.id ? '#e18126' : '#137fa3'}
                     fill={rack?.id === r.id ? '#ffebca' : '#e3edf2'}
                   />
+                  {readOnly && (
+                    <g pointerEvents="none">
+                      {hasControl && <circle cx={r.w / 2 - 5} cy={-r.d / 2 + 5} r={3} fill="#b45309"><title>Üretim kontrolü</title></circle>}
+                      {hasSale && <circle cx={r.w / 2 - (hasControl ? 13 : 5)} cy={-r.d / 2 + 5} r={3} fill="#278f68"><title>Satış boyu</title></circle>}
+                      {matchCount !== undefined && matchCount > 0 && <rect x={-r.w / 2 + 1} y={-r.d / 2 + 1} width={r.w - 2} height={r.d - 2} rx={3} fill="none" stroke="#087ea8" strokeWidth={2 * scale} />}
+                    </g>
+                  )}
                   <path
                     d={`M ${arrowX - arrowWidth / 2} ${r.d / 2 - Math.min(4, r.d * 0.1)} h ${arrowWidth} l ${-arrowWidth / 2} ${Math.min(4, r.d * 0.1)} z`}
                     fill="#08637a"
@@ -681,7 +694,7 @@ export default function PlanCanvas({
                     const lineSize = Math.min(size * 0.66, bottomH / (Math.max(2, compact.lines.length) + 0.1));
 
                     return (
-                      <g key={seg.id} data-object={t.id} data-slot={seg.id} cursor="pointer">
+                      <g key={seg.id} data-object={t.id} data-slot={seg.id} cursor="pointer" opacity={matchingKeys && !matchingKeys.has(t.id + '|' + seg.id) ? 0.3 : 1}>
                         <rect
                           x={start + 0.4}
                           y=".4"

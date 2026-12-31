@@ -28,6 +28,11 @@ import {
 } from '../../../../src/v2/utils/layoutOccupancy';
 import { fryOccupancy } from '../../../../src/v2/utils/tankRisk';
 import type { ViewerEvent } from '../../features/placementViewerContract';
+import { tankIndicators } from '../../../../src/v2/utils/tankIndicators';
+import { sceneFilters, sceneTargets, type SceneFilter } from '../../../../src/v2/utils/sceneTour';
+import { calendarDay } from '../../../../src/v2/utils/reportPeriod';
+import type { ProductionTaskState } from '../../../../src/v2/types/breeding';
+import { productionTaskService } from '../../../../src/v2/services/productionTaskService';
 import { partitions } from '../../../../src/v2/utils/partitions';
 
 import { TankDetail } from '../../../../src/v2/mobile/InventoryScreens';
@@ -57,6 +62,16 @@ export default function PlacementScreen() {
   const [partId, setPart] = useState('');
   const [mode, setMode] = useState<(typeof views)[number]['value']>('2D');
   const plan = data?.published?.plan;
+  const [filter, setFilter] = useState<SceneFilter>('all');
+  const [taskStates, setTaskStates] = useState<ProductionTaskState[]>();
+  useEffect(() => {
+    if (!focused) return;
+    return productionTaskService.watchStates(setTaskStates, () => setTaskStates(undefined));
+  }, [focused]);
+  const today = calendarDay(new Date());
+  const indicators = useMemo(() => data ? tankIndicators(data.tanks, data.stocks, data.pairs, data.batches, () => 0, today, taskStates) : {}, [data, today, taskStates]);
+  const targets = useMemo(() => plan && data ? sceneTargets(plan, data.tanks, data.stocks, data.pairs, data.batches, indicators) : [], [plan, data, indicators]);
+  const matching = targets.filter(t => t.filters.includes(filter));
   const occupancy = useMemo(() => {
     if (!plan || !data) return {};
     const tankById = new Map(data.tanks.map(tank => [tank.id, tank]));
@@ -268,6 +283,21 @@ export default function PlacementScreen() {
           }}
           label="Yerleşim görünümü"
         />
+        {(mode !== '3D' || viewerUnavailable) && (
+          <>
+            <View style={local.row}>
+              <Choice label="Yerleşim filtresi" value={filter} onChange={id => setFilter(id as SceneFilter)}
+                options={sceneFilters.map(([id, name]) => ({ id, name: name + ' (' + targets.filter(t => t.filters.includes(id)).length + ')' }))} />
+              {filter !== 'all' && (
+                <Choice label="Eşleşen bölüme git" value="" options={matching.map(t => ({ id: t.key, name: t.name, detail: t.path }))}
+                  onChange={id => { const target = matching.find(t => t.key === id); if (target) { setMode('front'); openTank(target.id, target.slot); } }} />
+              )}
+            </View>
+            {filter !== 'all' && !matching.length && <Text style={styles.muted}>Eşleşme yok.</Text>}
+            {filter === 'control' && !taskStates && <Text style={styles.muted}>Üretim kontrol durumları henüz hazır değil.</Text>}
+            {mode === '2D' && <Text style={styles.muted}>Yeşil nokta: satış boyu · turuncu nokta: üretim kontrolü</Text>}
+          </>
+        )}
         {mode === 'front' && (
           <View style={local.row}>
             <Choice
@@ -297,6 +327,8 @@ export default function PlacementScreen() {
               rackId: (richMode === 'front' ? frontRack : rack)?.id,
               tankId: tank?.id,
               sectionId: part?.id,
+              filter,
+              taskStates,
             }}
             onEvent={viewerEvent}
             onUnavailable={() => setViewerUnavailable(true)}
@@ -343,6 +375,9 @@ export default function PlacementScreen() {
             onTank={openTank}
             codeFor={item => item.name || item.prefix}
             occupancy={occupancy}
+            matchingRackIds={filter === 'all' ? undefined : new Set(plan.tanks.filter(t => matching.some(m => m.id === t.id)).map(t => t.rackId))}
+            saleRackIds={new Set(plan.tanks.filter(t => targets.some(m => m.id === t.id && m.filters.includes('sale'))).map(t => t.rackId))}
+            controlRackIds={new Set(plan.tanks.filter(t => targets.some(m => m.id === t.id && m.filters.includes('control'))).map(t => t.rackId))}
           />
         ) : (
           <Notice>Bu katta seçilebilir oda yok.</Notice>

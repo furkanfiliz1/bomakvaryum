@@ -38,26 +38,28 @@ export function PlacementViewer({
     rackId,
     tankId,
     sectionId,
+    filter,
+    taskStates,
   } = snapshot;
   useEffect(() => {
     if (ready)
       web.current?.postMessage(
         JSON.stringify({
           kind: 'inventory',
-          inventory: { plan, grouping, tanks, stocks, pairs, batches },
+          inventory: { plan, grouping, tanks, stocks, pairs, batches, taskStates },
         }),
       );
-  }, [ready, plan, grouping, tanks, stocks, pairs, batches]);
+  }, [ready, plan, grouping, tanks, stocks, pairs, batches, taskStates]);
 
   useEffect(() => {
     if (ready)
       web.current?.postMessage(
         JSON.stringify({
           kind: 'focus',
-          focus: { mode, roomId, rackId, tankId, sectionId },
+          focus: { mode, roomId, rackId, tankId, sectionId, filter },
         }),
       );
-  }, [ready, mode, roomId, rackId, tankId, sectionId]);
+  }, [ready, mode, roomId, rackId, tankId, sectionId, filter]);
 
   const [expanded, setExpanded] = useState(false);
   return (

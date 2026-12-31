@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, {
+  Circle,
   Defs,
   G,
   Path,
@@ -36,6 +37,9 @@ export function PlanCanvas({
   mode,
   codeFor,
   occupancy = {},
+  matchingRackIds,
+  saleRackIds,
+  controlRackIds,
 }: {
   room: Room;
   racks: Rack[];
@@ -46,6 +50,9 @@ export function PlanCanvas({
   onTank: (id: string) => void;
   mode: '2D' | '3D';
   codeFor: (rack: Rack) => string;
+  matchingRackIds?: ReadonlySet<string>;
+  saleRackIds?: ReadonlySet<string>;
+  controlRackIds?: ReadonlySet<string>;
   occupancy?: Record<
     string,
     { total: number; occupied: number; pairs: number; brood: number }
@@ -277,7 +284,8 @@ export function PlanCanvas({
                   <G
                     key={rack.id}
                     transform={`translate(${rack.x} ${rack.z}) rotate(${rack.angle})`}
-                    accessibilityLabel={name + ' · ' + count}
+                    opacity={matchingRackIds && !matchingRackIds.has(rack.id) ? 0.4 : 1}
+                    accessibilityLabel={name + ' · ' + count + (saleRackIds?.has(rack.id) ? ' · Satış boyu' : '') + (controlRackIds?.has(rack.id) ? ' · Üretim kontrolü' : '')}
                     onPress={() => onRack(rack.id)}
                   >
                     <Rect
@@ -290,6 +298,9 @@ export function PlanCanvas({
                       stroke={selected ? '#e18126' : '#137fa3'}
                       strokeWidth={1.5}
                     />
+                    {controlRackIds?.has(rack.id) && <Circle cx={rack.w / 2 - 5} cy={-rack.d / 2 + 5} r={3} fill="#b45309" />}
+                    {saleRackIds?.has(rack.id) && <Circle cx={rack.w / 2 - (controlRackIds?.has(rack.id) ? 13 : 5)} cy={-rack.d / 2 + 5} r={3} fill="#278f68" />}
+                    {matchingRackIds?.has(rack.id) && <Rect x={-rack.w / 2 + 1} y={-rack.d / 2 + 1} width={rack.w - 2} height={rack.d - 2} rx={3} fill="none" stroke="#087ea8" strokeWidth={2} />}
                     <G
                       transform={
                         ((rack.angle % 360) + 360) % 360 === 180
