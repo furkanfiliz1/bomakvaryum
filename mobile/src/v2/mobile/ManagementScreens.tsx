@@ -172,6 +172,7 @@ export function TasksScreen({
     today,
   );
   const [checkId, setCheckId] = useState('');
+  const [taskAction, setTaskAction] = useState<'check' | 'transfer'>('check');
   const check = d.batches.rows.find((b) => b.id === checkId);
   const [selected, setSelected] = useState<(typeof tasks)[number]>();
   const [note, setNote] = useState('');
@@ -209,7 +210,7 @@ export function TasksScreen({
         </Text>
       )}
       {check && (
-        <FryForm initial="check" batch={check} onClose={() => setCheckId('')} />
+        <FryForm initial={taskAction} batch={check} onClose={() => setCheckId('')} />
       )}
       {ready && !tasks.length && <Text style={ui.muted}>Bekleyen iş yok.</Text>}
       {ready &&
@@ -235,10 +236,10 @@ export function TasksScreen({
             </Text>
             <View style={ui.row}>
               <Btn
-                label={t.kind === 'check' ? 'Çıktı / çıkmadı' : 'Çiftlere git'}
+                label={t.action === 'transfer' ? 'Yavru taşı' : t.kind === 'check' ? 'Çıktı / çıkmadı' : 'Çiftlere git'}
                 onPress={
                   t.kind === 'check'
-                    ? () => (t.batchId ? setCheckId(t.batchId) : openFry())
+                    ? () => { setTaskAction(t.action || 'check'); if (t.batchId) setCheckId(t.batchId); else openFry(); }
                     : openPair
                 }
               />
@@ -289,3 +290,4 @@ export function TasksScreen({
     </Page>
   );
 }
+

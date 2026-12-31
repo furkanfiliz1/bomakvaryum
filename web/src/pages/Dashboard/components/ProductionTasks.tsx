@@ -13,12 +13,14 @@ import { TaskChip } from './TaskChip';
 
 export function ProductionTasks() {
   const [batches, setBatches] = useState<FryBatch[]>();
+  const [openBatches, setOpenBatches] = useState<FryBatch[]>();
   const [taskStates, setTaskStates] = useState<ProductionTaskState[]>();
   const [pairs, setPairs] = useState<BreedingPair[]>();
   const [error, setError] = useState(false);
   const [today, setToday] = useState(() => new Date());
   const navigate = useNavigate();
   useEffect(() => {
+    const stopOpen = breedingService.watchOpenBatches(setOpenBatches, () => setError(true));
     const stopStates = productionTaskService.watchStates(setTaskStates, () => setError(true));
     const stopPairs = breedingService.watchActivePairs(setPairs, () => setError(true));
     const stop = breedingService.watchTrackedBatches(
@@ -30,6 +32,7 @@ export function ProductionTasks() {
     );
     const tick = window.setInterval(() => setToday(new Date()), 60000);
     return () => {
+      stopOpen();
       stopStates();
       stopPairs();
       stop();
@@ -46,9 +49,9 @@ export function ProductionTasks() {
         {(close) => <Button onClick={() => go(close)}>İş takibini aç</Button>}
       </TaskChip>
     );
-  if (!batches || !pairs || !taskStates) return null;
+  if (!batches || !openBatches || !pairs || !taskStates) return null;
   const day = today.toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
-  const tasks = visibleProductionTasks(productionTasks(batches, pairs, day), taskStates, day);
+  const tasks = visibleProductionTasks(productionTasks([...new Map([...batches, ...openBatches].map((b) => [b.id, b])).values()], pairs, day), taskStates, day);
   const groups = splitProductionAlerts(tasks);
   return (
     <>
@@ -57,7 +60,7 @@ export function ProductionTasks() {
         { label: 'Deneme', icon: <FavoriteBorder />, rows: groups.trial },
         { label: 'Çift kontrolü', icon: <FavoriteBorder />, rows: groups.pair },
       ].map(({ label, icon, rows }) => (
-        <TaskChip key={label} label={label} icon={icon} count={rows.length} urgent={rows.some((t) => t.trialDay === 40)}>
+        <TaskChip key={label} label={label} icon={icon} count={rows.length} urgent={rows.some((t) => t.trialDay === 40 || (t.action === 'transfer' && t.overdue))}>
           {(close) => (
             <>
               {rows.map((t) => (
@@ -74,3 +77,4 @@ export function ProductionTasks() {
     </>
   );
 }
+

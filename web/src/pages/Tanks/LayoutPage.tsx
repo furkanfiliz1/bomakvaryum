@@ -1856,6 +1856,7 @@ export default function LayoutPage() {
                                           : 'Fayansta yumurta'
                                         : 'Yavru'}
                                     </span>
+                                    {b.stage !== 'eggs' && b.grade && <span>{gradeLabel(b.grade)}</span>}
                                     <span>
                                       {b.sourceTankLabel || b.pairCode || 'Çiftsiz'} · {b.eggCollectedOn || 'Tarih yok'}{' '}
                                       · {b.id.slice(-5)}
@@ -1896,6 +1897,13 @@ export default function LayoutPage() {
                                 >
                                   Yavru taşı
                                 </button>
+                                {b.stage !== 'eggs' && (
+                                  <>
+                                    <button disabled={!inventoryReady || !pairsReady} onClick={() => setProduction({ mode: 'count', id: breedingService.newId(), batch: b })}>Sayım</button>
+                                    <button disabled={!inventoryReady || !pairsReady} onClick={() => setProduction({ mode: 'grade', id: breedingService.newId(), batch: b })}>Boy değiştir</button>
+                                    <button disabled={!inventoryReady || !pairsReady || b.quantity == null || b.countKind === 'unknown' || b.quantity <= 0} onClick={() => setProduction({ mode: 'loss', id: breedingService.newId(), batch: b })}>Kayıp</button>
+                                  </>
+                                )}
                                 <button onClick={() => navigate('/fry-batches')}>Yavruları aç</button>
                               </div>
                             </div>
@@ -2267,3 +2275,4 @@ export default function LayoutPage() {
     </div>
   );
 }
+

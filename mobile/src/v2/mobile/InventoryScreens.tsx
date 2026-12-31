@@ -525,7 +525,7 @@ export function TankDetail({
   const [pairSource, setPairSource] = useState<TankStock>();
   const [fryAction, setFryAction] = useState<{
     batch: FryBatch;
-    initial: 'check' | 'transfer';
+    initial: 'check' | 'transfer' | 'count' | 'grade' | 'loss';
   }>();
   const [editingParts, setEditingParts] = useState(false),
     [split, setSplit] = useState('2'),
@@ -1105,6 +1105,7 @@ export function TankDetail({
                 {' · '}
                 {(b.stage === 'eggs' ? b.eggQuantity : b.quantity) ??
                   'Sayılmadı'}
+                {b.stage !== 'eggs' && b.grade ? ' · ' + gradeLabel(b.grade) : ''}
               </Text>
               <View style={ui.row}>
                 {!b.firstCheck &&
@@ -1128,6 +1129,13 @@ export function TankDetail({
                     setFryAction({ batch: b, initial: 'transfer' })
                   }
                 />
+                {b.stage !== 'eggs' && (
+                  <>
+                    <Btn alt label="Sayım" disabled={!ready} onPress={() => setFryAction({ batch: b, initial: 'count' })} />
+                    <Btn alt label="Boy değiştir" disabled={!ready} onPress={() => setFryAction({ batch: b, initial: 'grade' })} />
+                    <Btn alt label="Kayıp" disabled={!ready || b.quantity == null || b.quantity <= 0 || b.countKind === 'unknown'} onPress={() => setFryAction({ batch: b, initial: 'loss' })} />
+                  </>
+                )}
               </View>
             </Card>
           ))}
@@ -1328,3 +1336,4 @@ export function TanksScreen({
     </Page>
   );
 }
+

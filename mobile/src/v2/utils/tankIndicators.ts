@@ -29,7 +29,7 @@ export function tankIndicators(
   trackedBatches = batches,
 ): TankIndicators {
   const result: TankIndicators = {};
-  const tasks = taskStates ? visibleProductionTasks(productionTasks(trackedBatches, pairs, today), taskStates, today) : [];
+  const tasks = taskStates ? visibleProductionTasks(productionTasks([...new Map([...trackedBatches, ...batches].map((b) => [b.id, b])).values()], pairs, today), taskStates, today) : [];
   for (const t of tanks)
     for (const part of partitions(t)) {
       const matches = (row: { tankId?: string | null; sectionId?: string }) =>
@@ -119,3 +119,4 @@ export function tankIndicators(
     }
   return result;
 }
+

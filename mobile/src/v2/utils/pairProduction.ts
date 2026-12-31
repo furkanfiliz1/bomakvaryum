@@ -1,6 +1,6 @@
 import type { FryBatch, SpawnEvent } from '../types/breeding';
 import type { Tank } from '../types/tank';
-import { batchCount, pairFryHistory } from './breeding';
+import { batchCount, effectiveFirstCheck, pairFryHistory } from './breeding';
 import { locationName, resolveSection } from './partitions';
 import { calendarDay } from './reportPeriod';
 
@@ -25,8 +25,8 @@ export function pairProduction(pairId: string, batches: FryBatch[], events: Spaw
       day: batch.eggCollectedOn,
       label: batch.fishTypeName,
       count: countEggs(batch),
-      result: batch.firstCheck?.outcome === 'failed' ? 'Çıkmadı' :
-        batch.firstCheck?.outcome === 'swimming' ? 'Serbest yüzüş' :
+      result: effectiveFirstCheck(batch)?.outcome === 'failed' ? 'Çıkmadı' :
+        effectiveFirstCheck(batch)?.outcome === 'swimming' ? 'Çıktı' :
           batch.stage === 'closed' ? 'Kapalı' : batch.stage === 'eggs' ? 'Yumurta' : 'Yavru',
     })),
     ...history.events.map((event) => ({
@@ -52,3 +52,4 @@ export function activeBatchDetails(batch: FryBatch, tanks: Tank[]) {
     group: !!batch.sourceBatchIds && batch.sourceBatchIds.length > 1 ? 'Birleşik parti' : '',
   };
 }
+

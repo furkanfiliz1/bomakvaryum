@@ -504,3 +504,10 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Webde mevcut MUI Dialog, SearchSelect ve VisualTarget; mobilde mevcut V2 Dialog, Choice, Btn/Card ve VisualTargetPicker referans alındı. Ayrı bir form/filtre sistemi eklenmedi. Web planı yalnız seçici açıldığında yüklenir; Expo mevcut envanter verisini kullanır.
 - Mobil taslak düzenleyici: mevcut kat/oda/kapı/set ve tank ölçüleri, kat/raf kopyalama, kat/oda köşesi ekleme/kaldırma, otomatik/manuel raf yükseklikleri, kayıtlı tankı yeniden yerleştirme. Web ve mobil düzensiz alan geometrisini aynı matematikle ölçekler; tank kimliği/kodu ve yayın sürümü korunur. Gelişmiş grafik düzenleme (sürükle, içe/dışa aktarım) ve fiziksel cihaz kabulü ayrı değerlendirilmelidir.
 - Canlı veri işlemi yok. PR #51 üzerinden CI doğrulaması ve test Pages teslimi izlenir. Manuel kabul bekleniyor.
+
+
+## 31 Aralık · Bağlantılı üretim ve tank işlemleri — ilk paket (#4, #6–#11)
+- Web yerleşim ve mobil/Expo tank detayındaki aktif yavru kartından mevcut parti formuyla sayım, boy değişimi ve kayıp; taşıma aynı formda isteğe bağlı yeniden sayım ve boy seçimi.
+- Yumurta alma tarihi esas alınarak yaşı doğrulanabilen büyüyen partiler için 25. gün taşıma hatırlatması, 30. gün gecikme. Yalnız fiziksel tam/kısmi transferde otomatik Sırtlanmış; açık boy seçimi korunur. Kısmi transferde yalnız çocuk parti taşınır. İlk büyütme ölçümü bilinen sayımda transferle kaydedilir.
+- Yeni çıkım kaydında pozitif yavru adedi, başlangıç boyu Yeni yavru. Çift detayında kaynak yumurta kimliği üzerinden çıktı/çıkmadı/bekliyor ve net/tahmini yavru sayıları ayrı. İş takibi web başlık ve filtrelerinin ortak bileşenlere uyarlanması; mobil ve Expo'da taşıma görevi ilgili formla açılır.
+- Değişen TS/TSX dosyaları sözdizimi kontrolünden geçti. Mevcut odaklı web/mobil yavru ve üretim takip testleri 11'er başarılı; izole sentetik 24/25/30 gün, tam/kısmi transfer, boy seçimi ve sayım geçmişi kontrolü başarılı. Tam CI/Pages teslimi ve manuel kabul henüz doğrulanmadı. Puan ağırlıkları ve mevcut sonuç düzeltme/ileri aşama işlemleri takip edilecek; canlı Firebase değişikliği ve migrasyon yok.
