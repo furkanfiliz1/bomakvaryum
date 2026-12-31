@@ -55,19 +55,58 @@ export function trialStatus(pair: BreedingPair, today = calendarDay(new Date()))
     (age >= 40 ? ' · karar gerekli' : age >= 30 ? ' · 30. gün kontrolü' : age >= 20 ? ' · 20. gün kontrolü' : '')
   );
 }
-export function pairPerformance(pairId: string, batches: FryBatch[], period = '', pair?: BreedingPair) {
-  // Exclude eggs collected during the evaluation phase, including after later promotion.
-  const eligible = (date: string) =>
-    !pair?.trialStartedOn || date < pair.trialStartedOn || (!!pair.trialConfirmedOn && date >= pair.trialConfirmedOn);
+const eggDay = (batch: FryBatch) => batch.sourceEggCollectedOn || batch.eggCollectedOn || '';
+const hatchOutcome = (batch: FryBatch) => effectiveFirstCheck(batch)?.outcome || 'pending';
 
+function pairEggBatches(pairId: string, batches: FryBatch[], period = '', pair?: BreedingPair) {
+  const eligible = (date: string) => !pair?.trialStartedOn || date < pair.trialStartedOn ||
+    (!!pair.trialConfirmedOn && date >= pair.trialConfirmedOn);
   const roots = batches.filter(
     (b) =>
       (b.sourcePairId || b.pairId) === pairId &&
       !b.parentBatchId &&
       b.trackingVersion === 1 &&
-      (b.sourceEggCollectedOn || b.eggCollectedOn).startsWith(period) &&
-      eligible(b.sourceEggCollectedOn || b.eggCollectedOn),
+      eggDay(b).startsWith(period) &&
+      eligible(eggDay(b)),
   );
+  return [...new Map(roots.map((batch) => [batch.spawnEventId || batch.id, batch])).values()];
+}
+
+const recentEggs = (roots: FryBatch[]) => [...roots].sort((a, b) =>
+  eggDay(b).localeCompare(eggDay(a)) || b.id.localeCompare(a.id),
+).slice(0, 3);
+const needsPairReview = (recent: FryBatch[]) =>
+  recent.length === 3 && recent.every((batch) => hatchOutcome(batch) === 'failed');
+
+export const hatchOutcomeLabels = { swimming: 'Çıktı', failed: 'Çıkmadı', pending: 'Bekliyor' };
+
+export function pairHatchSummary(pairId: string, batches: FryBatch[], pair?: BreedingPair) {
+  const roots = pairEggBatches(pairId, batches, '', pair);
+  const recent = recentEggs(roots);
+  const hatched = roots.filter((batch) => hatchOutcome(batch) === 'swimming');
+  const resolved = roots.filter((batch) => hatchOutcome(batch) !== 'pending').length;
+  const latestHatch = hatched.map(effectiveFirstCheck)
+    .filter((check): check is NonNullable<typeof check> => !!check?.date)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  const status = pair?.isActive && !isTrial(pair) && needsPairReview(recent)
+    ? 'İncele'
+    : resolved < 3 ? 'Veri az' : null;
+  return {
+    hatched: hatched.length,
+    resolved,
+    rate: resolved ? Math.round(hatched.length * 100 / resolved) : null,
+    recent: recent.map(hatchOutcome).reverse(),
+    lastEgg: recent[0] ? eggDay(recent[0]) : '',
+    latestHatch,
+    status,
+  };
+}
+
+export function pairPerformance(pairId: string, batches: FryBatch[], period = '', pair?: BreedingPair) {
+  // Exclude eggs collected during the evaluation phase, including after later promotion.
+  const eligible = (date: string) =>
+    !pair?.trialStartedOn || date < pair.trialStartedOn || (!!pair.trialConfirmedOn && date >= pair.trialConfirmedOn);
+
   const measured = [
     ...new Map(
       batches
@@ -83,9 +122,7 @@ export function pairPerformance(pairId: string, batches: FryBatch[], period = ''
     .filter((c) => !!c.freeSwimmingOn && c.freeSwimmingOn >= c.eggCollectedOn)
     .map((c) => daysSince(c.freeSwimmingOn, c.date))
     .filter((n): n is number => n != null && n >= 0);
-  // Each immutable source egg event contributes at most one outcome. Split children
-  // and later growout measurements must not inflate the hatch outcome.
-  const outcomes = [...new Map(roots.map((b) => [b.spawnEventId || b.id, b])).values()];
+  const outcomes = pairEggBatches(pairId, batches, period, pair);
   const resolved = outcomes.filter((b) => {
     const outcome = effectiveFirstCheck(b)?.outcome;
     return outcome === 'swimming' || outcome === 'failed';
@@ -193,19 +230,10 @@ export function productionTasks(
         });
       continue;
     }
-    const latest = tracked
-      .filter(
-        (b) =>
-          b.pairId === pair.id &&
-          (!pair.trialStartedOn ||
-            b.eggCollectedOn < pair.trialStartedOn ||
-            (!!pair.trialConfirmedOn && b.eggCollectedOn >= pair.trialConfirmedOn)),
-      )
-      .sort((a, b) => b.eggCollectedOn.localeCompare(a.eggCollectedOn) || b.id.localeCompare(a.id))
-      .slice(0, 3);
-    if (latest.length === 3 && latest.every((b) => effectiveFirstCheck(b)?.outcome === 'failed'))
+    const latest = recentEggs(pairEggBatches(pair.id, batches, '', pair));
+    if (needsPairReview(latest))
       tasks.push({
-        id: pair.id + ':review:' + latest.map((b) => b.spawnEventId).join(':'),
+        id: pair.id + ':review:' + latest.map((b) => b.spawnEventId || b.id).join(':'),
         kind: 'review',
         pairId: pair.id,
         pairCode: pair.pairCode,

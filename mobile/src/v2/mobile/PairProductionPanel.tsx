@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import type { SpawnEvent } from '../types/breeding';
 import { breedingService } from '../services/breedingService';
-import { pairPerformance } from '../utils/breeding';
+import { batchCount, hatchOutcomeLabels, pairHatchSummary, pairPerformance } from '../utils/breeding';
 import { displayDate } from '../utils/reportPeriod';
 import { activeBatchDetails, pairProduction } from '../utils/pairProduction';
 import { useDataV2 } from './data';
@@ -21,9 +21,25 @@ export function PairProductionPanel({ pairId }: { pairId: string }) {
     return () => { disposed = true; };
   }, [pairId, retry]);
   const { active, eggs } = pairProduction(pairId, batches.rows, events || []);
-  const metrics = pairPerformance(pairId, batches.rows, '', pairs.rows.find((p) => p.id === pairId));
+  const pair = pairs.rows.find((p) => p.id === pairId);
+  const summary = pairHatchSummary(pairId, batches.rows, pair);
+  const metrics = pairPerformance(pairId, batches.rows, '', pair);
   return (
     <>
+      {batches.ready && pairs.ready && (
+        <Card>
+          <Text style={ui.label}>Çift değerlendirmesi · Tüm dönemler</Text>
+          <Text style={ui.label}>
+            Çıkım başarısı: {summary.rate == null ? '—' : `${summary.hatched}/${summary.resolved} (%${summary.rate})`}
+            {summary.status && ' · ' + summary.status}
+          </Text>
+          <Text style={ui.muted}>Son 3 parti: {summary.recent.map((outcome) => hatchOutcomeLabels[outcome]).join(' → ') || '—'}</Text>
+          <Text style={ui.muted}>
+            Son çıkım: {summary.latestHatch ? `${batchCount(summary.latestHatch)} · ${displayDate(summary.latestHatch.date)}` : '—'}
+          </Text>
+          <Text style={ui.muted}>Son yumurta: {summary.lastEgg ? displayDate(summary.lastEgg) : '—'}</Text>
+        </Card>
+      )}
       <Text style={ui.label}>Çıkım sonuçları</Text>
       <Text style={ui.muted}>{metrics.swimming} çıktı · {metrics.failed} çıkmadı · {metrics.pending} bekliyor</Text>
       <Text style={ui.muted}>Çıkım adedi: {metrics.hatchExact} net / ≈ {metrics.hatchEstimated} tahmini</Text>

@@ -72,6 +72,8 @@ import {
   PairTankFilter,
   countLabels,
   daysSince,
+  hatchOutcomeLabels,
+  pairHatchSummary,
   pairPerformance,
   isTrial,
   trialStatus,
@@ -751,6 +753,23 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                     {p.trialNote ? ' · ' + p.trialNote : ''}
                   </p>
                 )}
+                {(() => {
+                  const summary = pairHatchSummary(p.id, data.batches, p);
+                  return (
+                    <Box component="section" sx={{ my: 1, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                      <strong>Çift değerlendirmesi · Tüm dönemler</strong>
+                      <div>
+                        Çıkım başarısı: {summary.rate == null ? '—' : `${summary.hatched}/${summary.resolved} (%${summary.rate})`}
+                        {summary.status && <strong> · {summary.status}</strong>}
+                      </div>
+                      <div>Son 3 parti: {summary.recent.map((outcome) => hatchOutcomeLabels[outcome]).join(' → ') || '—'}</div>
+                      <div>
+                        Son çıkım: {summary.latestHatch ? `${batchCount(summary.latestHatch)} · ${displayDate(summary.latestHatch.date)}` : '—'}
+                        {' · Son yumurta: '}{summary.lastEgg ? displayDate(summary.lastEgg) : '—'}
+                      </div>
+                    </Box>
+                  );
+                })()}
                 {(() => {
                   const m = pairPerformance(p.id, data.batches, period, p);
                   return (
