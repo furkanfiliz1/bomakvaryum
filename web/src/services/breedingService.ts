@@ -31,7 +31,7 @@ import {
   GrowoutCheckpoint,
 } from '../types/breeding';
 import { calendarDay, periodBounds } from '../utils/reportPeriod';
-import { validDay, wholeQuantity, isTrial, daysSince, needsGrowout } from '../utils/breeding';
+import { validDay, wholeQuantity, isTrial, daysSince, needsGrowout, canReopenFailedHatch, effectiveFirstCheck } from '../utils/breeding';
 
 const ref = (name: string, id: string) => doc(db, name, id);
 const fresh = (name: string) => doc(collection(db, name)).id;
@@ -81,6 +81,7 @@ export type BatchAction =
   | 'merge'
   | 'check'
   | 'growout'
+  | 'reopenHatch'
   | 'correctCheck'
   | 'correctGrowout';
 export interface MovementInput {
@@ -463,6 +464,7 @@ export const breedingService = {
         'merge',
         'check',
         'growout',
+        'reopenHatch',
         'correctCheck',
         'correctGrowout',
       ].includes(input.type)
@@ -480,7 +482,7 @@ export const breedingService = {
       const batch = snapshot.data() as FryBatch;
       if (batch.schemaVersion !== 1) throw new Error('Bu kayıt sürümü desteklenmiyor.');
       const correcting = input.type === 'correctCheck' || input.type === 'correctGrowout';
-      if (batch.stage === 'closed' && !correcting) throw new Error('Kapalı partide işlem yapılamaz.');
+      if (batch.stage === 'closed' && !correcting && input.type !== 'reopenHatch') throw new Error('Kapalı partide işlem yapılamaz.');
       // Missing or out-of-order observation dates must not prevent recording current stock.
       // Physical transactions still apply to the current balance, never retroactively.
       const timingWarning =
@@ -516,6 +518,39 @@ export const breedingService = {
         };
         if (input.type === 'correctCheck') update.firstCheckCorrection = correctedCheckpoint as FryCheck;
         else update.growoutCorrection = correctedCheckpoint as GrowoutCheckpoint;
+      }
+      if (input.type === 'reopenHatch') {
+        if (!canReopenFailedHatch(batch)) throw Error('Yalnız Çıkmadı sonucuyla kapanan kaynak parti geri açılabilir.');
+        if (!input.tankId || !input.sectionId) throw Error('Yavruların bugün bulunduğu tankı ve bölmeyi seçin.');
+        if (input.countKind !== 'exact' && input.countKind !== 'estimated') throw Error('Net veya tahmini sayım seçin.');
+        if (!input.note.trim()) throw Error('Geri açma nedeni gerekli.');
+
+        const previous = effectiveFirstCheck(batch)!;
+        if (input.date < previous.date) throw Error('İşlem tarihi çıkım kaydından eski olamaz.');
+        const quantity = wholeQuantity(input.quantity);
+        await tankExists(tx, input.tankId, input.sectionId);
+
+        const corrected: FryCheck = {
+          ...previous,
+          operationId,
+          outcome: 'swimming',
+          // Today's stock count is not a measurement of the original hatch.
+          quantity: previous.outcome === 'swimming' ? previous.quantity : null,
+          countKind: previous.outcome === 'swimming' ? previous.countKind : 'unknown',
+          note: input.note.trim(),
+        };
+        previousCheckpoint = previous;
+        correctedCheckpoint = corrected;
+        Object.assign(update, {
+          firstCheckCorrection: corrected,
+          reopenedAfterHatch: input.date,
+          stage: 'growing',
+          tankId: input.tankId,
+          sectionId: input.sectionId,
+          quantity,
+          countKind: input.countKind,
+          grade: batch.grade || 'Piç',
+        });
       }
       if (input.type === 'check') {
         if (!['swimming', 'pending', 'failed'].includes(input.outcome || '')) throw Error('Kontrol sonucunu seçin.');
@@ -863,11 +898,11 @@ export const breedingService = {
         date: input.date,
         note: input.note,
         ...(timingWarning ? { timingWarning: true } : {}),
-        ...(correcting ? { previousCheckpoint, correctedCheckpoint } : {}),
+        ...(correctedCheckpoint ? { previousCheckpoint, correctedCheckpoint } : {}),
         ...(n !== undefined ? { quantity: n } : input.type === 'transfer' && input.quantity != null ? { quantity: update.quantity } : {}),
         ...(input.countKind ? { countKind: input.countKind } : {}),
         ...(['grade', 'transfer', 'split'].includes(input.type) && destinationGrade ? { grade: destinationGrade } : {}),
-        ...(['count', 'loss', 'grade', 'transfer', 'split'].includes(input.type) ? {
+        ...(['count', 'loss', 'grade', 'transfer', 'split', 'reopenHatch'].includes(input.type) ? {
           previousQuantity: batch.quantity ?? null,
           previousCountKind: batch.countKind,
           previousGrade: batch.grade || null,
@@ -892,6 +927,7 @@ export const breedingService = {
     });
   },
 };
+
 
 
 

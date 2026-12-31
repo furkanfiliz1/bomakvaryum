@@ -91,6 +91,7 @@ export interface FryBatch {
   latestCheck?: FryCheck;
   growoutCheckpoint?: GrowoutCheckpoint;
   firstCheckCorrection?: FryCheck;
+  reopenedAfterHatch?: string;
   growoutCorrection?: GrowoutCheckpoint;
   productionReleased?: boolean;
   growoutTransferredOn?: string;
@@ -152,4 +153,5 @@ export interface ProductionTaskState {
   note: string;
   updatedAt?: Timestamp;
 }
+
 

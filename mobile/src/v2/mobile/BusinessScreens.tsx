@@ -9,7 +9,7 @@ import { Text, View, TouchableOpacity, TextInput } from 'react-native';
 import { useDataV2, operationId } from './data';
 import { Btn, Card, Choice, Dialog, Field, Page, ui, money } from './ui';
 import { calendarDay, displayDate, inPeriod } from '../utils/reportPeriod';
-import { batchCount, countLabels, effectiveFirstCheck, validDay } from '../utils/breeding';
+import { batchCount, countLabels, effectiveFirstCheck, validDay, canReopenFailedHatch } from '../utils/breeding';
 import {
   destination,
   fryTankOptions,
@@ -741,12 +741,13 @@ export function FryForm({
   );
   const check = action === 'check';
   const correctCheck = action === 'correctCheck';
-  const needsTarget = ['transfer', 'split', 'growout', 'stock'].includes(
+  const needsTarget = ['transfer', 'split', 'growout', 'stock', 'reopenHatch'].includes(
     action,
   );
   const needsCount =
     [
       'correctGrowout',
+      'reopenHatch',
       'count',
       'transfer',
       'loss',
@@ -756,7 +757,7 @@ export function FryForm({
     ].includes(action) ||
     ((check || correctCheck) && outcome === 'swimming');
   const countKindNeeded =
-    ['correctCheck', 'correctGrowout', 'check', 'growout', 'count', 'transfer'].includes(
+    ['correctCheck', 'correctGrowout', 'check', 'growout', 'count', 'transfer', 'reopenHatch'].includes(
       action,
     ) &&
     (!(check || correctCheck) || outcome === 'swimming');
@@ -765,6 +766,7 @@ export function FryForm({
     batch.quantity > 0 &&
     batch.countKind !== 'unknown';
   const options = [
+    ...(canReopenFailedHatch(batch) ? [{ id: 'reopenHatch', name: 'Yavru partisini geri aç' }] : []),
     ...(batch.firstCheck && !batch.parentBatchId
       ? [{ id: 'correctCheck', name: 'Çıkım sonucunu düzelt' }]
       : []),
@@ -883,6 +885,13 @@ export function FryForm({
           setAction(v as BatchAction);
           setGrade(['transfer', 'split'].includes(v) ? '' : batch.grade || 'Piç');
           if (v !== 'check' && kind === 'unknown') setKind('estimated');
+          if (v === 'reopenHatch') {
+            setQty('');
+            setTarget('');
+            setKind('estimated');
+            setNote('');
+            return;
+          }
           if (v === 'correctCheck') {
             const previous = effectiveFirstCheck(batch);
             setOutcome(previous?.outcome || 'swimming');
@@ -920,6 +929,11 @@ export function FryForm({
           }))}
           onChange={setMergeTarget}
         />
+      )}
+      {action === 'reopenHatch' && (
+        <Text style={ui.muted}>
+          Yavruların bulunduğu tankı, bölmeyi ve güncel adedi girin. Parti aktif olur ve çift geçmişindeki sonuç Çıktı olarak düzeltilir.
+        </Text>
       )}
       {action.startsWith('correct') && (
         <Text style={ui.muted}>
@@ -1867,4 +1881,5 @@ export function PairManage({
     </Dialog>
   );
 }
+
 
