@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { countAlerts } from '../../../../src/v2/utils/dashboardAlerts';
+import { useEffect, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ScrollView, Text } from 'react-native';
 import type { TankStock } from '../../../../src/v2/types/tank';
 import { dashboardStock } from '../../../../src/v2/utils/mobileDashboard';
@@ -30,6 +31,7 @@ const countOptions = [
   { id: 'exact', name: 'Net' },
   { id: 'estimated', name: 'Tahmini' },
   { id: 'unknown', name: 'Sayılmadı' },
+  { id: 'needs-count', name: 'Sayım gerekli' },
   { id: 'zero', name: 'Sıfır stok' },
 ];
 const countKind = (stock: TankStock) =>
@@ -51,9 +53,17 @@ type StockGroup = {
 
 export default function Stock() {
   const router = useRouter();
+  const { stockCount } = useLocalSearchParams<{ stockCount?: string }>();
   const { data, dataError, refresh } = usePilot();
   const [search, setSearch] = useState('');
   const [count, setCount] = useState('');
+  useEffect(() => {
+    if (!stockCount || !countOptions.some((option) => option.id === stockCount)) return;
+    setCount(stockCount);
+    setFilters({});
+    setSearch('');
+    router.setParams({ stockCount: '' });
+  }, [router, stockCount]);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [filterOpen, setFilterOpen] = useState(false);
   const [analysis, setAnalysis] = useState(false);
@@ -119,12 +129,13 @@ export default function Stock() {
       { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[stock.size]) ||
     'Boy belirtilmemiş';
   const term = search.trim().toLocaleLowerCase('tr');
+  const needsCount = count === 'needs-count' ? new Set(countAlerts(data.stocks).rows) : null;
   const matching = stocks.filter(
     (stock) =>
       (!filters.tank || tankCode(stock) === filters.tank) &&
       (!filters.grade || stockGrade(stock) === filters.grade) &&
       (!filters.category || stock.categoryName === filters.category) &&
-      (!count || count === 'zero' || countKind(stock) === count) &&
+      (!count || count === 'zero' || (needsCount ? needsCount.has(stock) : countKind(stock) === count)) &&
       [stock.fishTypeName, tankCode(stock), stockGrade(stock), stock.sectionName]
         .join(' ')
         .toLocaleLowerCase('tr')

@@ -30,6 +30,7 @@ export function RecordList({
   rows,
   primary,
   filters = [],
+  initialFilters,
   loading,
   error,
   onAdd,
@@ -43,9 +44,10 @@ export function RecordList({
   title: string;
   searchLabel: string;
   rows: RecordRow[];
-  primary?: { label: string; options: Option[]; initial?: string; matches?: (row: RecordRow, value: string) => boolean };
+  primary?: { label: string; options: Option[]; initial?: string; reset?: string; matches?: (row: RecordRow, value: string) => boolean };
   showClear?: boolean;
   filters?: FilterField[];
+  initialFilters?: Record<string, string>;
   loading?: boolean;
   error?: string;
   onAdd?: () => void;
@@ -57,7 +59,7 @@ export function RecordList({
 }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState(primary?.initial || '');
-  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState<Record<string, string>>(initialFilters || {});
   const [filterOpen, setFilterOpen] = useState(false);
   const [analysis, setAnalysis] = useState(false);
   const term = search.trim().toLocaleLowerCase('tr');
@@ -113,7 +115,7 @@ export function RecordList({
                 {showClear && (
                   <Button outline onPress={() => {
                     setSearch('');
-                    setStatus(primary?.initial || '');
+                    setStatus(primary?.reset ?? primary?.initial ?? '');
                     setSelected({});
                   }}>
                     Temizle

@@ -5,12 +5,12 @@ import StraightenOutlined from '@mui/icons-material/StraightenOutlined';
 import ErrorOutline from '@mui/icons-material/ErrorOutline';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import { TaskChip } from './TaskChip';
+import { dashboardForecastValue, dashboardProduction } from '../../../utils/dashboardSummary';
 import { countAlerts } from '../../../utils/dashboardAlerts';
 import { useNavigate } from 'react-router-dom';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
-import { breedingService } from '../../../services/breedingService';
-import type { FryBatch } from '../../../types/breeding';
+import type { BreedingPair, FryBatch } from '../../../types/breeding';
 import type { Fish } from '../../../types/fish';
 import type { TankStock } from '../../../types/tank';
 import { growthForecast, type GrowthMovement } from '../../../utils/growthForecast';
@@ -31,19 +31,25 @@ export function ProductionInsights({
   fishes,
   inventoryReady,
   detailed,
+  period,
+  batches,
+  pairs,
+  productionError,
   children,
 }: {
   stocks: TankStock[];
   fishes: Fish[];
   inventoryReady: boolean;
   detailed: boolean;
+  period: string;
+  batches?: FryBatch[];
+  pairs?: BreedingPair[];
+  productionError: boolean;
   children?: ReactNode;
 }) {
   const navigate = useNavigate();
   const [movements, setMovements] = useState<GrowthMovement[] | null>(null);
-  const [batches, setBatches] = useState<FryBatch[] | null>(null);
   const [movementError, setMovementError] = useState(false);
-  const [batchError, setBatchError] = useState(false);
   const [today, setToday] = useState(() => calendarDay(new Date()));
   useEffect(() => {
     const stopMovements = onSnapshot(
@@ -62,37 +68,12 @@ export function ProductionInsights({
     const timer = window.setInterval(() => setToday(calendarDay(new Date())), 60000);
     return () => { stopMovements(); window.clearInterval(timer); };
   }, []);
-  useEffect(() => {
-    if (!detailed) return;
-    return breedingService.watchTrackedBatches(
-      (rows) => { setBatches(rows); setBatchError(false); },
-      () => setBatchError(true),
-    );
-  }, [detailed]);
-
   const { rows: counting, locations } = countAlerts(stocks);
-  const month = today.slice(0, 7);
-  const eggs = [...new Map((batches || []).filter((b) =>
-    !!b.spawnEventId && !b.parentBatchId && !b.sourceBatchIds?.length &&
-    b.intakeKind !== 'existing' && b.eggCollectedOn?.startsWith(month) && b.eggCollectedOn <= today,
-  ).map((b) => [b.spawnEventId, b])).values()];
-  const eggTotal = (kind: 'exact' | 'estimated') =>
-    eggs.filter((b) => b.eggCountKind === kind && b.eggQuantity != null)
-      .reduce((n, b) => n + (b.eggQuantity || 0), 0);
-  const eggUnknown = eggs.filter((b) => b.eggCountKind === 'unknown' || b.eggQuantity == null).length;
+  const production = detailed && batches && pairs ? dashboardProduction(batches, pairs, period, today) : undefined;
   const forecast = inventoryReady && movements && !movementError
     ? growthForecast(stocks, movements, today) : null;
   const predicted = forecast?.nextMonth || [];
-  const grouped = new Map<string, typeof predicted>();
-  for (const row of predicted) {
-    grouped.set(row.stock.fishTypeId, [...(grouped.get(row.stock.fishTypeId) || []), row]);
-  }
-  const prices = new Map(fishes.map((f) => [f.id, f.gradePrices?.['Satış']]));
-  const value = (rows: typeof predicted) => rows.reduce((sum, { stock }) => {
-    const price = prices.get(stock.fishTypeId);
-    return sum + (price && price > 0 ? stock.quantity * price : 0);
-  }, 0);
-  const unpriced = predicted.filter(({ stock }) => !(Number(prices.get(stock.fishTypeId)) > 0)).length;
+  const forecastValue = dashboardForecastValue(predicted, fishes);
 
   function openStock(id: string | undefined, kind: 'count' | 'regrade', close: () => void) {
     if (!id) return;
@@ -144,12 +125,23 @@ export function ProductionInsights({
       {detailed && (
         <Stack spacing={2} mb={2}>
           <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography variant="subtitle1" fontWeight={700}>Bu ay yumurta · {month} <Tooltip title="Doğrulanmış üretim kayıtları; eski belirsiz kayıtlar ve bölünen yavrular yeniden sayılmaz."><InfoOutlined fontSize="inherit" /></Tooltip></Typography>
-            {batchError ? <Alert severity="warning">Yumurta kayıtları okunamadı.</Alert> : batches === null ?
+            <Typography variant="subtitle1" fontWeight={700}>Üretim sonuçları · {period || 'Tüm dönemler'}</Typography>
+            {productionError ? <Alert severity="warning">Üretim kayıtları okunamadı.</Alert> : !production ?
               <Typography variant="body2">Üretim verisi yükleniyor…</Typography> :
-              <Typography variant="body2">
-                {eggs.length} yumurtlama kaydı · {number(eggTotal('exact'))} net yumurta · ≈ {number(eggTotal('estimated'))} tahmini · {eggUnknown} adedi bilinmeyen kayıt
-              </Typography>}
+              <Stack spacing={0.75} mt={1}>
+                <Typography variant="body2">
+                  {number(production.eggs.events)} yumurtlama kaydı · {number(production.eggs.exact)} net yumurta · ≈ {number(production.eggs.estimated)} tahmini · {number(production.eggs.unknown)} adedi bilinmeyen kayıt
+                </Typography>
+                <Typography variant="body2">
+                  Çift çıkım sonuçları · {number(production.swimming)} çıktı / {number(production.failed)} çıkmadı / {number(production.pending)} bekliyor
+                </Typography>
+                <Typography variant="body2">Çıkım adedi · {number(production.hatchExact)} net / ≈ {number(production.hatchEstimated)} tahmini</Typography>
+                <Typography variant="body2">Büyütmeye çıkan · {number(production.exact)} net / ≈ {number(production.estimated)} tahmini</Typography>
+                <Stack direction="row" spacing={1} flexWrap="wrap">
+                  <Button size="small" onClick={() => navigate('/breeding-pairs')}>Damızlık çiftler</Button>
+                  <Button size="small" onClick={() => navigate('/fry-batches')}>Yavru takibi</Button>
+                </Stack>
+              </Stack>}
           </Paper>
           <Paper variant="outlined" sx={{ p: 2 }}>
             <Typography variant="subtitle1" fontWeight={700}>Gelecek ay satış boyu tahmini <Tooltip title="En az üç bağımsız geçmiş parti gerekir. Güncel stok, dönem filtresinden bağımsızdır. Potansiyel değer satış boyu fiyatıdır, gerçekleşmiş gelir değildir."><InfoOutlined fontSize="inherit" /></Tooltip></Typography>
@@ -161,11 +153,11 @@ export function ProductionInsights({
                   {forecast.nextMonth.length ? (
                     <>
                       <Typography fontWeight={700}>Gelecek ay: {count(predicted.map((r) => r.stock))}</Typography>
-                      <Typography variant="body2">Potansiyel değer: {formatTurkishCurrency(value(predicted))}{unpriced ? ' · ' + unpriced + ' fiyatı eksik grup' : ''}</Typography>
-                      {[...grouped.entries()].map(([id, rows]) => (
-                        <Box key={id} sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 1 }}>
-                          <Typography fontWeight={600}>{rows[0].stock.fishTypeName || id} · {count(rows.map((r) => r.stock))}</Typography>
-                          <Typography variant="body2" color="text.secondary">{formatTurkishCurrency(value(rows))} · {rows.map((r) => r.estimate?.day).filter(Boolean).sort()[0]?.split('-').reverse().join('.')} itibarıyla</Typography>
+                      <Typography variant="body2">Potansiyel değer: {formatTurkishCurrency(forecastValue.total)}{forecastValue.unpriced ? ' · ' + forecastValue.unpriced + ' fiyatı eksik grup' : ''}</Typography>
+                      {forecastValue.groups.map(({ name, rows, value }) => (
+                        <Box key={rows[0].stock.fishTypeId} sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 1 }}>
+                          <Typography fontWeight={600}>{name} · {count(rows.map((r) => r.stock))}</Typography>
+                          <Typography variant="body2" color="text.secondary">{formatTurkishCurrency(value)} · {rows.map((r) => r.estimate?.day).filter(Boolean).sort()[0]?.split('-').reverse().join('.')} itibarıyla</Typography>
                         </Box>
                       ))}
                     </>

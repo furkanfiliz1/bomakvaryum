@@ -527,3 +527,9 @@ Web ve mobil Yavru Takibi işlem menüsünden, Çıkmadı nedeniyle kapanmış k
 - İş takibi, web'de ortak başlık/filtre/tablo ve Expo'da ortak kart listesi üzerinden aynı görev durumlarını ve seçenekleri kullanır. Erteleme ve yeniden açma mevcut işlem servisine bağlıdır.
 - Çift değerlendirmesinde dönem, çıkım ve büyütme ölçümleri iki ekranda aynı kurallara dayanır. Parti hareket özeti kaybı, sayımı ve transferi ayrı gösterir.
 - Tank detayındaki yavru boyu işleminde tarih kısayolları, takvim ve üretim sırasına göre boy seçimi pilotu uygulanır. Sonraki form geçişleri #45 ve #60 kapsamında izlenir.
+
+## Dashboard eşitliği (#12)
+
+- Güncel görev sayısı İş Takibi ölçütlerinden gelir. Özet bağlantıları kontrol zamanı ve gecikenler filtrelerini açar.
+- Seçili dönem yumurta, çift çıkımı ve büyütme kayıtlarına uygulanır. Fiziksel stok ve boylama uyarıları güncel envantere dayanır.
+- Net, tahmini ve sayılmamış stok ayrı görünür. Satış değerleri sayım niteliğine göre ayrılır. Yayın ve manuel kabul #12 ve #60 altında izlenir.

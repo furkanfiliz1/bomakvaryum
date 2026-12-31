@@ -168,8 +168,8 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   const [trialPair, setTrialPair] = useState<BreedingPair>();
   const [returnPair, setReturnPair] = useState<BreedingPair>();
   const [taskEditor, setTaskEditor] = useState<{ task: ProductionTask; status: ProductionTaskState['status'] }>();
-  const [taskFilter, setTaskFilter] = useState('active');
-  const [taskKind, setTaskKind] = useState('');
+  const [taskFilter, setTaskFilter] = useState(() => productionTaskFilters.some((option) => option.id === navState?.taskFilter) ? String(navState.taskFilter) : 'active');
+  const [taskKind, setTaskKind] = useState(() => productionTaskKinds.some((option) => option.id === navState?.taskKind) ? String(navState.taskKind) : '');
   const { period } = usePeriod();
   const pageCursor = useRef<QueryDocumentSnapshot>();
   const generation = useRef(0);

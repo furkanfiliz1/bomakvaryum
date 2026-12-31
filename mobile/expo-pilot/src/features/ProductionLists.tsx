@@ -25,7 +25,7 @@ import {
   productionTaskStatusLabels,
 } from '../../../src/v2/utils/breeding';
 import { locationName } from '../../../src/v2/utils/partitions';
-import { calendarDay, displayDate, shiftDay } from '../../../src/v2/utils/reportPeriod';
+import { calendarDay, displayDate, reportYears, shiftDay } from '../../../src/v2/utils/reportPeriod';
 import type { BreedingPair, FryBatch, ProductionTaskState } from '../../../src/v2/types/breeding';
 import { Dialog, Field } from '../components/BusinessFormUI';
 import { RecordList, SummaryLine } from '../components/RecordList';
@@ -45,8 +45,9 @@ const tankAddress = (
 export function PairsList({
   spawnId,
   reviewId,
+  initialPeriod,
   onShortcutClose,
-}: { spawnId?: string; reviewId?: string; onShortcutClose?: () => void } = {}) {
+}: { spawnId?: string; reviewId?: string; initialPeriod?: string; onShortcutClose?: () => void } = {}) {
   const d = useDataV2();
   const [form, setForm] = useState(false);
   const [returnPair, setReturnPair] = useState<BreedingPair>();
@@ -164,7 +165,7 @@ export function PairsList({
                 .at(-1),
             )}
           />
-          <PairProductionPanel key={selected.id} pairId={selected.id} />
+          <PairProductionPanel key={selected.id} pairId={selected.id} initialPeriod={initialPeriod} />
           {selected.isActive && d.ready && (
             <Button
               onPress={() => {
@@ -276,10 +277,12 @@ const stages = [
 export function FryList({
   batchId,
   initial,
+  initialPeriod,
   onShortcutClose,
 }: {
   batchId?: string;
   initial?: 'transfer' | 'check';
+  initialPeriod?: string;
   onShortcutClose?: () => void;
 } = {}) {
   const d = useDataV2();
@@ -323,7 +326,7 @@ export function FryList({
         (batch.stage === 'eggs' || batch.countKind !== 'exact')
           ? ('warning' as const)
           : ('neutral' as const),
-      tags: { source: batch.pairId ? 'pair' : 'intake' },
+      tags: { source: batch.pairId ? 'pair' : 'intake', period: batch.eggCollectedOn || batch.intakeOn || '' },
     }));
   return (
     <>
@@ -334,7 +337,19 @@ export function FryList({
         loading={!d.ready}
         error={d.error}
         primary={{ label: 'Parti aşaması', options: stages }}
+        initialFilters={initialPeriod ? { period: initialPeriod } : undefined}
         filters={[
+          {
+            key: 'period',
+            label: 'Yumurta alma tarihi',
+            options: reportYears().flatMap((year) => [
+              { id: String(year), name: String(year) },
+              ...Array.from({ length: 12 }, (_, i) => {
+                const month = String(12 - i).padStart(2, '0');
+                return { id: year + '-' + month, name: month + '/' + year };
+              }),
+            ]),
+          },
           {
             key: 'source',
             label: 'Kaynak',
@@ -452,7 +467,7 @@ export function FryList({
   );
 }
 
-export function TasksList() {
+export function TasksList({ initialFilter }: { initialFilter?: string } = {}) {
   const d = useDataV2();
   const router = useRouter();
   const today = calendarDay(new Date());
@@ -547,7 +562,8 @@ export function TasksList() {
         }) : []}
         primary={{
           label: 'Görev durumu',
-          initial: 'active',
+          initial: productionTaskFilters.some((option) => option.id === initialFilter) ? initialFilter : 'active',
+          reset: 'active',
           options: productionTaskFilters,
           matches: (row, value) => matchesProductionTaskStatus(row.status as keyof typeof productionTaskStatusLabels, value),
         }}

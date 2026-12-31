@@ -1,3 +1,4 @@
+import { gradeLabel } from '../../../../src/v2/utils/partitions';
 import Feather from '@expo/vector-icons/Feather';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -21,15 +22,16 @@ import { TrendChart } from '../../features/TrendChart';
 import { RecentActivities } from '../../features/RecentActivities';
 import { SpawnForm } from '../../features/SpawnForm';
 import {
-  dashboardEggs,
   dashboardFinance,
   dashboardStock,
 } from '../../../../src/v2/utils/mobileDashboard';
 import {
-  calendarDay,
   displayDate,
   reportYears,
 } from '../../../../src/v2/utils/reportPeriod';
+import { dashboardForecastValue, dashboardProduction, dashboardTasks } from '../../../../src/v2/utils/dashboardSummary';
+import { growthForecast, type GrowthStock } from '../../../../src/v2/utils/growthForecast';
+import { useDashboardProduction } from '../../features/useDashboardProduction';
 import { countAlerts } from '../../../../src/v2/utils/dashboardAlerts';
 import { outstanding } from '../../../../src/v2/utils/monthlyExpenses';
 
@@ -50,11 +52,12 @@ export default function Dashboard() {
   const [section, setSection] =
     useState<(typeof sections)[number]['value']>('overview');
   const [period, setPeriod] = useState('all');
-  const [panel, setPanel] = useState<'quick' | 'expenses' | 'spawn' | null>(
+  const [panel, setPanel] = useState<'quick' | 'expenses' | 'spawn' | 'grading' | null>(
     null,
   );
   const [spawnSaved, setSpawnSaved] = useState(false);
   const router = useRouter();
+  const live = useDashboardProduction();
   if (dataError)
     return (
       <Page>
@@ -63,7 +66,7 @@ export default function Dashboard() {
       </Page>
     );
   if (!data) return <Loading />;
-  const day = calendarDay(new Date());
+  const day = live.day;
   const month = day.slice(0, 7);
   const filter = period === 'all' ? '' : period === 'month' ? month : period;
   // Ana kasa kartı web ile aynı işletme kullanıcısını gösterir.
@@ -79,13 +82,36 @@ export default function Dashboard() {
     day,
   );
   const stock = dashboardStock(data.stocks);
-  const eggs = dashboardEggs(data.batches, filter, day);
+  const taskSummary = !live.error && !live.taskError && live.batches && live.pairs && live.states
+    ? dashboardTasks(live.batches, live.pairs, live.states, day) : undefined;
+  const production = section === 'production' && !live.error && live.batches && live.pairs
+    ? dashboardProduction(live.batches, live.pairs, filter, day) : undefined;
+  const forecast = live.movements && !live.movementError
+    ? growthForecast(data.stocks, live.movements, day) : undefined;
+  const forecastValue = dashboardForecastValue(forecast?.nextMonth || [], data.fishes || []);
+  const countText = (rows: GrowthStock[]) => {
+    const net = rows.filter((row) => !row.unknown && !row.estimated).reduce((total, row) => total + row.quantity, 0);
+    const estimated = rows.filter((row) => !row.unknown && row.estimated).reduce((total, row) => total + row.quantity, 0);
+    return number(net) + ' net / ≈ ' + number(estimated) + ' tahmini';
+  };
+  const openStock = (stockCount: string) => router.navigate({ pathname: '/stock', params: { stockCount } });
+  const openTasks = (taskFilter: string) => router.navigate({ pathname: '/records', params: { screen: 'tasks', taskFilter } });
+  const openProduction = (screen: 'fry' | 'pairs') =>
+    router.navigate({ pathname: '/records', params: { screen, productionPeriod: filter } });
   const alerts = countAlerts(data.stocks);
   const missing = outstanding(data.finance.expenses, month);
   const periods = [
     { id: 'all', name: 'Tüm dönemler' },
     { id: 'month', name: 'Bu ay' },
-    ...reportYears().map((year) => ({ id: String(year), name: String(year) })),
+    ...reportYears().flatMap((year) => [
+      { id: String(year), name: String(year) + ' yılı' },
+      ...Array.from({ length: 12 }, (_, i) => {
+        const value = String(year) + '-' + String(12 - i).padStart(2, '0');
+        return { id: value, name: new Intl.DateTimeFormat('tr-TR', {
+          month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul',
+        }).format(new Date(value + '-01T12:00:00+03:00')) };
+      }),
+    ]),
   ];
   return (
     <Page>
@@ -130,6 +156,23 @@ export default function Dashboard() {
           </Pressable>
         ))}
       </View>
+      {(section === 'overview' || section === 'production') && (
+        <>
+          {(live.error || live.taskError) && <Notice warning>Üretim görevleri okunamadı.</Notice>}
+          {live.movementError && <Notice warning>Boylama geçmişi okunamadı.</Notice>}
+          <View style={local.alerts}>
+            {taskSummary && (
+              <>
+                <Button outline onPress={() => openTasks('due')}>Kontrol zamanı · {taskSummary.due}</Button>
+                <Button outline onPress={() => openTasks('overdue')}>Gecikenler · {taskSummary.overdue}</Button>
+              </>
+            )}
+            {!!forecast?.grading.length && (
+              <Button outline onPress={() => setPanel('grading')}>Boylama · {forecast.grading.length}</Button>
+            )}
+          </View>
+        </>
+      )}
       {section === 'overview' &&
         (alerts.locations > 0 || missing.length > 0) && (
           <View style={local.alerts}>
@@ -137,7 +180,7 @@ export default function Dashboard() {
               <Pressable
                 accessibilityRole="button"
                 style={local.alert}
-                onPress={() => router.navigate('/stock')}
+                onPress={() => openStock('needs-count')}
               >
                 <Feather name="alert-triangle" size={15} color={color.amber} />
                 <Text style={local.alertText}>Sayım {alerts.locations}</Text>
@@ -211,7 +254,7 @@ export default function Dashboard() {
               <Text style={styles.label}>Üretim özeti</Text>
               <Text style={styles.muted}>
                 Net stok {number(stock.exact)} · Tahmini{' '}
-                {number(stock.estimated)}
+                {number(stock.estimated)} · Sayılmadı {number(stock.unknown)} grup
               </Text>
               <Button outline onPress={() => setSection('production')}>
                 Üretime git
@@ -223,18 +266,18 @@ export default function Dashboard() {
       {section === 'stock' && (
         <>
           <View style={local.grid}>
-            <MetricCard
-              label="Net adet"
-              value={number(stock.exact)}
-              detail="Güncel envanter"
-              icon="check-square"
-            />
-            <MetricCard
-              label="Tahmini adet"
-              value={number(stock.estimated)}
-              detail="Güncel envanter"
-              icon="box"
-            />
+            <MetricCard label="Net adet" value={number(stock.exact)}
+              detail="Güncel envanter" icon="check-square" onPress={() => openStock('exact')} />
+            <MetricCard label="Tahmini adet" value={number(stock.estimated)}
+              detail="Güncel envanter" icon="box" onPress={() => openStock('estimated')} />
+            <MetricCard label="Sayılmadı" value={number(stock.unknown)}
+              detail="Stok grubu" icon="help-circle" onPress={() => openStock('unknown')} />
+            <MetricCard label="Stok değeri" value={money(stock.purchaseCost)}
+              detail="Net adet · alış maliyeti" icon="box" />
+            <MetricCard label="Satış değeri · net adet" value={money(stock.exactSaleValue)}
+              detail="Tahmini satış fiyatıyla" icon="trending-up" onPress={() => openStock('exact')} />
+            <MetricCard label="Satış değeri · tahmini adet" value={'≈ ' + money(stock.estimatedSaleValue)}
+              detail="Tahmini satış fiyatıyla" icon="trending-up" onPress={() => openStock('estimated')} />
           </View>
           <Button outline icon="list" onPress={() => router.navigate('/stock')}>
             Türlere göre stok
@@ -243,27 +286,54 @@ export default function Dashboard() {
       )}
       {section === 'production' && (
         <>
-          <View style={local.grid}>
-            <MetricCard
-              label="Yumurta kaydı"
-              value={number(eggs.events)}
-              detail="Seçili dönem"
-              icon="clipboard"
-            />
-            <MetricCard
-              label="Sayılan yumurta"
-              value={number(eggs.exact)}
-              detail="Seçili dönem"
-              icon="hash"
-            />
-          </View>
-          <Button
-            outline
-            icon="map"
-            onPress={() => router.navigate('/placement')}
-          >
-            Yerleşimi aç
-          </Button>
+          <Card>
+            <Text style={styles.label}>Üretim sonuçları · {filter || 'Tüm dönemler'}</Text>
+            {live.error ? <Notice warning>Üretim kayıtları okunamadı.</Notice> : !production ? (
+              <Text style={styles.muted}>Üretim verisi yükleniyor…</Text>
+            ) : (
+              <>
+                <Text style={styles.muted}>
+                  {number(production.eggs.events)} yumurtlama kaydı · {number(production.eggs.exact)} net yumurta · ≈ {number(production.eggs.estimated)} tahmini · {number(production.eggs.unknown)} adedi bilinmeyen kayıt
+                </Text>
+                <Text style={styles.muted}>
+                  Çift çıkım sonuçları · {number(production.swimming)} çıktı / {number(production.failed)} çıkmadı / {number(production.pending)} bekliyor
+                </Text>
+                <Text style={styles.muted}>Çıkım adedi · {number(production.hatchExact)} net / ≈ {number(production.hatchEstimated)} tahmini</Text>
+                <Text style={styles.muted}>Büyütmeye çıkan · {number(production.exact)} net / ≈ {number(production.estimated)} tahmini</Text>
+              </>
+            )}
+            <View style={local.alerts}>
+              <Button outline onPress={() => openProduction('pairs')}>Damızlık çiftler</Button>
+              <Button outline onPress={() => openProduction('fry')}>Yavru takibi</Button>
+            </View>
+          </Card>
+          <Card>
+            <Text style={styles.label}>Gelecek ay satış boyu tahmini</Text>
+            {live.movementError ? <Notice warning>Boylama geçmişi okunamadı.</Notice> : !forecast ? (
+              <Text style={styles.muted}>Stok ve boylama geçmişi yükleniyor…</Text>
+            ) : (
+              <>
+                <Text style={styles.muted}>{displayDate(forecast.monthStart)} – {displayDate(forecast.monthEnd)}</Text>
+                <Text style={styles.label}>Şu anda hazır · {countText(forecast.ready)}</Text>
+                {forecast.nextMonth.length ? (
+                  <>
+                    <Text style={styles.label}>Gelecek ay · {countText(forecast.nextMonth.map((row) => row.stock))}</Text>
+                    <Text style={styles.muted}>Potansiyel değer · {money(forecastValue.total)}
+                      {forecastValue.unpriced ? ' · ' + forecastValue.unpriced + ' fiyatı eksik grup' : ''}
+                    </Text>
+                    {forecastValue.groups.map(({ name, rows, value }) => (
+                      <Text key={rows[0].stock.fishTypeId} style={styles.muted}>
+                        {name} · {countText(rows.map((row) => row.stock))} · {money(value)}
+                      </Text>
+                    ))}
+                  </>
+                ) : <Text style={styles.muted}>Güvenilir tahmin henüz yok.</Text>}
+                {!!forecast.uncertain && <Text style={styles.muted}>{forecast.uncertain} grup için veri yetersiz.</Text>}
+                {!!forecast.overdue && <Text style={styles.muted}>{forecast.overdue} grup satış boyu kontrolü bekliyor.</Text>}
+              </>
+            )}
+          </Card>
+          <Button outline icon="map" onPress={() => router.navigate('/placement')}>Yerleşimi aç</Button>
         </>
       )}
       {panel === 'spawn' && (
@@ -278,7 +348,7 @@ export default function Dashboard() {
       )}
       {panel && panel !== 'spawn' && (
         <Panel
-          title={panel === 'quick' ? 'Hızlı işlem' : 'Eksik giderler'}
+          title={panel === 'quick' ? 'Hızlı işlem' : panel === 'grading' ? 'Boylama' : 'Eksik giderler'}
           onClose={() => setPanel(null)}
         >
           {panel === 'quick' ? (
@@ -296,6 +366,18 @@ export default function Dashboard() {
                 const link = quickLinks.find((item) => item.id === id);
                 setPanel(null);
                 if (link) router.navigate(link.id);
+              }}
+            />
+          ) : panel === 'grading' ? (
+            <OptionList
+              options={(forecast?.grading || []).flatMap(({ stock, target, day }) => stock.id ? [{
+                id: stock.id,
+                name: (stock.tankName || data.tanks.find((tank) => tank.id === stock.tankId)?.code || 'Tank') + ' · ' + stock.fishTypeName,
+                detail: gradeLabel(stock.grade) + ' → ' + gradeLabel(target) + ' · ' + displayDate(day),
+              }] : [])}
+              onChange={(id) => {
+                setPanel(null);
+                router.navigate({ pathname: '/records', params: { screen: 'stock-operations', stock: id, operation: 'move' } });
               }}
             />
           ) : (
