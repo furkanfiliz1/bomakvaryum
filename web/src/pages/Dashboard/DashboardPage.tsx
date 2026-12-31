@@ -1,4 +1,4 @@
-import { estimatedSaleValue, includedInSaleValue } from '../../utils/stockPurpose';
+import { dashboardStock } from '../../utils/dashboardSummary';
 import {
   Box,
   CircularProgress,
@@ -46,7 +46,7 @@ import {
 
 // Components
 import { ProductionInsights } from './components/ProductionInsights';
-import { ProductionTasks } from './components/ProductionTasks';
+import { ProductionTasks, useDashboardProduction } from './components/ProductionTasks';
 import { MonthlyExpenses } from './components/MonthlyExpenses';
 import { StatCard } from './components/StatCard';
 import { MonthlyTrendChart } from './components/MonthlyTrendChart';
@@ -76,6 +76,7 @@ const DashboardPage = () => {
   const navigate = useNavigate();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const { period } = usePeriod();
+  const production = useDashboardProduction();
   const [section, setSection] = useState('overview');
   const sales = allSales.filter((x) => inPeriod(x.date, period));
   const purchases = allPurchases.filter((x) => inPeriod(x.date, period));
@@ -83,7 +84,8 @@ const DashboardPage = () => {
   const collections = allCollections.filter((x) => inPeriod(x.date, period));
   const tankStocks = allStocks;
   const exact = tankStocks.filter((x) => !x.estimated && !x.unknown);
-  const estimates = tankStocks.filter((x) => x.estimated);
+  const estimates = tankStocks.filter((x) => x.estimated && !x.unknown);
+  const stock = dashboardStock(tankStocks);
   const quantity = (list: TankStock[]) => list.reduce((n, x) => n + Number(x.quantity), 0).toLocaleString('tr-TR');
   const occupied = new Set(tankStocks.filter((x) => x.quantity > 0).map((x) => x.tankId)).size;
   const inventory = section === 'stock' || section === 'production';
@@ -139,9 +141,10 @@ const DashboardPage = () => {
   useEffect(
     () =>
       watchInventory(
-        ({ tanks, stocks }) => {
-          setTanks(tanks.filter((t) => !t.archived));
-          setTankStocks(stocks);
+        ({ published, tanks, stocks }) => {
+          const planned = published && new Set(published.plan.tanks.map((tank) => tank.id));
+          setTanks(tanks.filter((tank) => !tank.archived && (!planned || planned.has(tank.id || ''))));
+          setTankStocks(planned ? stocks.filter((stock) => planned.has(stock.tankId)) : stocks);
           setInventoryReady(true);
           setInventoryError(false);
         },
@@ -206,11 +209,11 @@ const DashboardPage = () => {
             Genel bakış
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {inventory ? 'Güncel envanter' : 'Bom Akvaryum · İşletme özeti'}
+            {section === 'stock' ? 'Güncel envanter' : 'Bom Akvaryum · İşletme özeti'}
           </Typography>
         </div>
         <Box className="bom-actions">
-          {!inventory && <PeriodPicker label="Dönem" />}
+          {section !== 'stock' && <PeriodPicker label="Dönem" />}
           <Button variant="contained" onClick={(e) => setAnchor(e.currentTarget)}>
             + Hızlı işlem
           </Button>
@@ -256,6 +259,10 @@ const DashboardPage = () => {
             fishes={fishes}
             inventoryReady={inventoryReady && !inventoryError}
             detailed={section === 'production'}
+            period={period}
+            batches={production.batches}
+            pairs={production.pairs}
+            productionError={production.error}
           >
             {expenseState === 'ready' && (
               <MonthlyExpenses
@@ -268,7 +275,7 @@ const DashboardPage = () => {
                 }
               />
             )}
-            <ProductionTasks />
+            <ProductionTasks {...production} />
           </ProductionInsights>
           {inventoryError && (
             <Alert severity="warning">Canlı stok bağlantısı kurulamadı. Stok verilerini kontrol edin.</Alert>
@@ -461,13 +468,25 @@ const DashboardPage = () => {
           )}
           {section === 'production' && (
             <>
-              <Button onClick={() => navigate('/breeding-pairs')}>Damızlık çiftler →</Button>
-              <Button onClick={() => navigate('/fry-batches')}>Yavru takibi →</Button>
               <Button onClick={() => navigate('/tank-stocks')}>Stok yönetimine git →</Button>
             </>
           )}
           {section === 'stock' && (
             <>
+              {inventoryReady && !inventoryError && (
+                <Grid container spacing={2} sx={{ mb: 2 }}>
+                  {[
+                    { filter: 'exact', title: 'Net adet', value: stock.exact, subtitle: 'Güncel envanter' },
+                    { filter: 'estimated', title: 'Tahmini adet', value: stock.estimated, subtitle: 'Güncel envanter' },
+                    { filter: 'unknown', title: 'Sayılmadı', value: stock.unknown, subtitle: 'Stok grubu' },
+                  ].map(({ filter, title, value, subtitle }) => (
+                    <Grid item key={filter} xs={6} md={4}>
+                      <StatCard title={title} value={value.toLocaleString('tr-TR')} subtitle={subtitle} icon="stock"
+                        onClick={() => navigate('/tank-stocks', { state: { stockCount: filter } })} />
+                    </Grid>
+                  ))}
+                </Grid>
+              )}
               <Breakdown
                 series={[
                   group(
@@ -487,14 +506,14 @@ const DashboardPage = () => {
                 ]}
               />
               <Typography mb={2} variant="body2">
-                Aşağıdaki değerler ve dağılımlar net sayımları esas alır. Kayıplar tüm sayımları kapsar.
+                Satış değerleri güncel fiyat tahminidir. Kayıplar tüm sayımları kapsar.
               </Typography>
               {/* İkinci Sıra İstatistikler */}
               <Grid container spacing={3} sx={{ mb: 4 }}>
                 <Grid item xs={6} md={3}>
                   <StatCard
                     title="Stok Değeri"
-                    value={formatTurkishCurrency(exact.reduce((n, x) => n + x.quantity * (x.unitCost || 0), 0))}
+                    value={formatTurkishCurrency(stock.purchaseCost)}
                     subtitle={`${quantity(exact)} adet ürün`}
                     icon="stock"
                     color="primary"
@@ -502,12 +521,17 @@ const DashboardPage = () => {
                 </Grid>
                 <Grid item xs={6} md={3}>
                   <StatCard
-                    title="Tahmini Satış Değeri"
-                    value={formatTurkishCurrency(exact.reduce((sum, s) => sum + estimatedSaleValue(s), 0))}
-                    subtitle={`${exact.filter((s) => includedInSaleValue(s) && (s.estimatedPrice || 0) > 0).length} fiyatlı stok`}
+                    title="Satış değeri · net adet"
+                    value={formatTurkishCurrency(stock.exactSaleValue)}
+                    subtitle="Tahmini satış fiyatıyla"
                     icon="revenue"
                     color="info"
                   />
+                </Grid>
+                <Grid item xs={6} md={3}>
+                  <StatCard title="Satış değeri · tahmini adet"
+                    value={'≈ ' + formatTurkishCurrency(stock.estimatedSaleValue)}
+                    subtitle="Tahmini satış fiyatıyla" icon="revenue" color="info" />
                 </Grid>
                 <Grid item xs={6} md={3}>
                   <StatCard

@@ -274,7 +274,11 @@ export const productionTaskKinds = [
   { id: 'review', name: 'Çift kontrolü' },
 ];
 
-export function productionTaskStatus(task: ProductionTask, state?: ProductionTaskState, today = calendarDay(new Date())) {
+export function productionTaskStatus(
+  task: ProductionTask,
+  state?: ProductionTaskState,
+  today = calendarDay(new Date()),
+): keyof typeof productionTaskStatusLabels {
   if (task.trialDay === 40) return 'decision';
   if (state?.status === 'done') return 'done';
   if (state?.status === 'snoozed' && state.until && state.until > today) return 'snoozed';

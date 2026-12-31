@@ -19,9 +19,9 @@ const periods = [
   ]),
 ];
 
-export function PairProductionPanel({ pairId }: { pairId: string }) {
+export function PairProductionPanel({ pairId, initialPeriod = '' }: { pairId: string; initialPeriod?: string }) {
   const { batches, pairs, view } = useDataV2();
-  const [period, setPeriod] = useState('');
+  const [period, setPeriod] = useState(initialPeriod);
   const [events, setEvents] = useState<SpawnEvent[]>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);

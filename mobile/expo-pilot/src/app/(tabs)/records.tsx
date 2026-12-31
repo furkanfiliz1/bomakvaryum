@@ -24,7 +24,7 @@ import { usePilot } from '../../features/session';
 export default function Records() {
   const router = useRouter();
   const focused = useIsFocused();
-  const { screen, stock, tank, section, operation, source, pair, batch, reviewPair } =
+  const { screen, stock, tank, section, operation, source, pair, batch, reviewPair, taskFilter, productionPeriod } =
     useLocalSearchParams<{
       screen?: string;
       stock?: string;
@@ -34,6 +34,8 @@ export default function Records() {
       source?: string;
       pair?: string;
       reviewPair?: string;
+      taskFilter?: string;
+      productionPeriod?: string;
       batch?: string;
     }>();
   const { refresh, session } = usePilot();
@@ -83,9 +85,10 @@ export default function Records() {
       case 'pairs':
         return (
           <PairsList
-            key={reviewPair || pair || 'all'}
+            key={(reviewPair || pair || 'all') + ':' + (productionPeriod || '')}
             spawnId={pair}
             reviewId={reviewPair}
+            initialPeriod={productionPeriod}
             onShortcutClose={
               source === 'placement'
                 ? () =>
@@ -100,8 +103,9 @@ export default function Records() {
       case 'fry':
         return (
           <FryList
-            key={batch || 'all'}
+            key={(batch || 'all') + ':' + (productionPeriod || '')}
             batchId={batch}
+            initialPeriod={productionPeriod}
             initial={
               operation === 'transfer' || operation === 'check'
                 ? operation
@@ -121,7 +125,7 @@ export default function Records() {
       case 'tank-detail':
         return <TankDetailShortcut tank={tank} section={section} />;
       case 'tasks':
-        return <TasksList />;
+        return <TasksList key={taskFilter || 'active'} initialFilter={taskFilter} />;
       case 'customers':
       case 'suppliers':
       case 'fish':

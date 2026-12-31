@@ -256,7 +256,10 @@ const TankStocksPage = () => {
   const [query, setQuery] = useState('');
   const [fish, setFish] = useState('');
   const [size, setSize] = useState('');
-  const [precision, setPrecision] = useState('');
+  const [precision, setPrecision] = useState(() => {
+    const count = location.state?.stockCount;
+    return ['exact', 'estimated', 'unknown', 'needs-count'].includes(count) ? String(count) : '';
+  });
   const [category, setCategory] = useState('');
   const [purposeFilter, setPurposeFilter] = useState('');
   const [originFilter, setOriginFilter] = useState('');

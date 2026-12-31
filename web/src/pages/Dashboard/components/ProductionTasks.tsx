@@ -7,22 +7,22 @@ import ErrorOutline from '@mui/icons-material/ErrorOutline';
 import { useNavigate } from 'react-router-dom';
 import { breedingService } from '../../../services/breedingService';
 import { BreedingPair, FryBatch, ProductionTaskState } from '../../../types/breeding';
-import { productionTasks, visibleProductionTasks } from '../../../utils/breeding';
+import { dashboardTasks } from '../../../utils/dashboardSummary';
+import { calendarDay } from '../../../utils/reportPeriod';
 import { splitProductionAlerts } from '../../../utils/dashboardAlerts';
 import { TaskChip } from './TaskChip';
 
-export function ProductionTasks() {
+export function useDashboardProduction() {
   const [batches, setBatches] = useState<FryBatch[]>();
   const [openBatches, setOpenBatches] = useState<FryBatch[]>();
   const [taskStates, setTaskStates] = useState<ProductionTaskState[]>();
   const [pairs, setPairs] = useState<BreedingPair[]>();
   const [error, setError] = useState(false);
   const [today, setToday] = useState(() => new Date());
-  const navigate = useNavigate();
   useEffect(() => {
     const stopOpen = breedingService.watchOpenBatches(setOpenBatches, () => setError(true));
     const stopStates = productionTaskService.watchStates(setTaskStates, () => setError(true));
-    const stopPairs = breedingService.watchActivePairs(setPairs, () => setError(true));
+    const stopPairs = breedingService.watchPairs(setPairs, () => setError(true));
     const stop = breedingService.watchTrackedBatches(
       (rows) => {
         setBatches(rows);
@@ -39,9 +39,20 @@ export function ProductionTasks() {
       window.clearInterval(tick);
     };
   }, []);
-  const go = (close: () => void) => {
+  return {
+    batches: batches && openBatches ? [...new Map([...batches, ...openBatches].map((batch) => [batch.id, batch])).values()] : undefined,
+    pairs,
+    taskStates,
+    error,
+    day: calendarDay(today),
+  };
+}
+
+export function ProductionTasks({ batches, pairs, taskStates, error, day }: ReturnType<typeof useDashboardProduction>) {
+  const navigate = useNavigate();
+  const go = (close: () => void, taskFilter = 'active', taskKind = '') => {
     close();
-    navigate('/production-tasks');
+    navigate('/production-tasks', { state: { taskFilter, taskKind } });
   };
   if (error)
     return (
@@ -49,12 +60,14 @@ export function ProductionTasks() {
         {(close) => <Button onClick={() => go(close)}>İş takibini aç</Button>}
       </TaskChip>
     );
-  if (!batches || !openBatches || !pairs || !taskStates) return null;
-  const day = today.toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
-  const tasks = visibleProductionTasks(productionTasks([...new Map([...batches, ...openBatches].map((b) => [b.id, b])).values()], pairs, day), taskStates, day);
-  const groups = splitProductionAlerts(tasks);
+  if (!batches || !pairs || !taskStates) return null;
+  const tasks = dashboardTasks(batches, pairs, taskStates, day);
+  const groups = splitProductionAlerts(tasks.active);
   return (
     <>
+      <Button size="small" sx={{ flexShrink: 0 }} onClick={() => go(() => {}, 'due')}>Kontrol zamanı · {tasks.due}</Button>
+      <Button size="small" color={tasks.overdue ? 'warning' : 'inherit'} sx={{ flexShrink: 0 }}
+        onClick={() => go(() => {}, 'overdue')}>Gecikenler · {tasks.overdue}</Button>
       {[
         { label: 'Yavru', icon: <EggOutlined />, rows: groups.fry },
         { label: 'Deneme', icon: <FavoriteBorder />, rows: groups.trial },
@@ -69,7 +82,7 @@ export function ProductionTasks() {
                   <Typography variant="caption" color="text.secondary">{t.label}</Typography>
                 </Box>
               ))}
-              <Button size="small" onClick={() => go(close)}>İş takibine git</Button>
+              <Button size="small" onClick={() => go(close, 'active', label === 'Yavru' ? 'check' : 'review')}>İş takibine git</Button>
             </>
           )}
         </TaskChip>

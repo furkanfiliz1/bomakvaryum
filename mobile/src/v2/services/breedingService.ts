@@ -114,6 +114,13 @@ export const breedingService = {
       error,
     );
   },
+  watchPairs(next: (rows: BreedingPair[]) => void, error: (e: Error) => void) {
+    return onSnapshot(
+      collection(db, 'breedingPairs'),
+      (snapshot) => next(snapshot.docs.map((d) => ({ ...d.data(), id: d.id }) as BreedingPair)),
+      error,
+    );
+  },
   watchActivePairs(next: (rows: BreedingPair[]) => void, error: (e: Error) => void) {
     return onSnapshot(
       query(collection(db, 'breedingPairs'), where('isActive', '==', true)),

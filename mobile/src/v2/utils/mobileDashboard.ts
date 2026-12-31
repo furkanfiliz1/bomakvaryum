@@ -3,11 +3,8 @@ import type { Expense } from '../types/expense';
 import type { Purchase } from '../types/purchase';
 import type { Collection } from '../types/collection';
 import type { CashTransaction } from '../types/cash';
-import type { FryBatch } from '../types/breeding';
-import type { TankStock } from '../types/tank';
 import { calendarDay, calendarMonth, inPeriod } from './reportPeriod';
 import { categoryLabel } from './expenseCategories';
-import { estimatedSaleValue } from './stockPurpose';
 
 export function dashboardFinance(
   data: {
@@ -137,76 +134,4 @@ export function dashboardFinance(
   };
 }
 
-export function dashboardStock(stocks: TankStock[]) {
-  const exact = stocks.filter((s) => !s.unknown && !s.estimated);
-  const estimated = stocks.filter((s) => !s.unknown && s.estimated);
-  const groups = new Map<
-    string,
-    { name: string; exact: number; estimated: number; unknown: number }
-  >();
-  for (const stock of stocks) {
-    const key = stock.fishTypeId || stock.fishTypeName || 'unknown';
-    const row = groups.get(key) || {
-      name: stock.fishTypeName || 'Belirsiz',
-      exact: 0,
-      estimated: 0,
-      unknown: 0,
-    };
-    if (stock.unknown) row.unknown++;
-    else row[stock.estimated ? 'estimated' : 'exact'] += stock.quantity;
-    groups.set(key, row);
-  }
-  return {
-    exact: exact.reduce((n, s) => n + s.quantity, 0),
-    estimated: estimated.reduce((n, s) => n + s.quantity, 0),
-    unknown: stocks.filter((s) => s.unknown).length,
-    purchaseCost: exact.reduce(
-      (n, s) => n + s.quantity * Number(s.unitCost || 0),
-      0,
-    ),
-    exactSaleValue: exact.reduce((n, s) => n + estimatedSaleValue(s), 0),
-    estimatedSaleValue: estimated.reduce(
-      (n, s) => n + estimatedSaleValue(s),
-      0,
-    ),
-    groups: [...groups.values()].sort((a, b) =>
-      a.name.localeCompare(b.name, 'tr'),
-    ),
-  };
-}
-
-export function dashboardEggs(
-  batches: FryBatch[],
-  period: string,
-  today: string,
-) {
-  const eggs = [
-    ...new Map(
-      batches
-        .filter(
-          (b) =>
-            b.trackingVersion === 1 &&
-            !b.parentBatchId &&
-            !b.sourceBatchIds?.length &&
-            b.intakeKind !== 'existing' &&
-            b.spawnEventId &&
-            b.eggCollectedOn &&
-            b.eggCollectedOn.startsWith(period) &&
-            b.eggCollectedOn <= today,
-        )
-        .map((b) => [b.spawnEventId, b]),
-    ).values(),
-  ];
-  return {
-    events: eggs.length,
-    exact: eggs
-      .filter((b) => b.eggCountKind === 'exact' && b.eggQuantity != null)
-      .reduce((n, b) => n + (b.eggQuantity || 0), 0),
-    estimated: eggs
-      .filter((b) => b.eggCountKind === 'estimated' && b.eggQuantity != null)
-      .reduce((n, b) => n + (b.eggQuantity || 0), 0),
-    unknown: eggs.filter(
-      (b) => b.eggCountKind === 'unknown' || b.eggQuantity == null,
-    ).length,
-  };
-}
+export { dashboardStock, dashboardEggs } from './dashboardSummary';
