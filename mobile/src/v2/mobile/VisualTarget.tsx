@@ -18,7 +18,6 @@ type TargetProps = {
   source?: string;
   initiallyOpen?: boolean;
   stepByStep?: boolean;
-  includeEggs?: boolean;
   selectionLabel?: string;
 };
 
@@ -32,7 +31,7 @@ export function VisualTarget(props: TargetProps) {
       occupancy={[
         ...d.current.stocks,
         ...pairOccupancy(d.pairs.rows),
-        ...fryOccupancy(d.batches.rows, { includeEggs: props.includeEggs }),
+        ...fryOccupancy(d.batches.rows, { includeEggs: true }),
       ]}
     />
   );
