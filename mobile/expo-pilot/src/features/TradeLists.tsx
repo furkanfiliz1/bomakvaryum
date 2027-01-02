@@ -2,7 +2,7 @@ import { VisualTarget } from '../../../src/v2/mobile/VisualTarget';
 import { stockTargetKey, stockTargetOptions } from '../../../src/v2/utils/targetGeometry';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import { useDataV2, operationId } from '../../../src/v2/mobile/data';
 import { PaymentForm, SaleEdit } from '../../../src/v2/mobile/BusinessScreens';
 import {
@@ -13,6 +13,7 @@ import {
 import { parseNumber, errorMessage } from '../../../src/v2/mobile/model';
 import { collectionService } from '../../../src/v2/services/collectionService';
 import { purchaseService } from '../../../src/v2/services/purchaseService';
+import { purchasePaymentService } from '../../../src/v2/services/purchasePaymentService';
 import { RemoveAction, useRowRemoval } from '../components/RemoveAction';
 import { salesService } from '../../../src/v2/services/salesService';
 import type { Sale } from '../../../src/v2/types/sale';
@@ -54,6 +55,7 @@ import {
 } from '../components/RecordList';
 import { periodOptions, personOptions } from './financeList';
 import { usePilot } from './session';
+import { purchasesWithBalance } from '../../../src/v2/utils/purchaseAmounts';
 import { saleSuggestions, suggestedSalePrice } from '../../../src/v2/utils/saleSuggestions';
 
 const recentFirst = <T extends { date: CalendarValue }>(rows: T[]) =>
@@ -856,207 +858,195 @@ export function CollectionsList() {
   );
 }
 
-export function PurchasesList() {
+export function PurchasesList({
+  supplier,
+  initialHistory = false,
+}: {
+  supplier?: string;
+  initialHistory?: boolean;
+}) {
   const d = useDataV2();
+  const [showHistory, setShowHistory] = useState(initialHistory);
   const [add, setAdd] = useState(false);
-  const [selected, setSelected] = useState<Purchase>();
+  const [selectedId, setSelectedId] = useState<string>();
   const [edit, setEdit] = useState<Purchase>();
-  const removal = useRowRemoval();
   const [payment, setPayment] = useState<Purchase>();
-  const paid = totalsBy(
-    d.purchasePayments.rows,
-    (row) => row.purchaseId,
-    (row) => row.paidAmount,
-  );
-  const name = (row: Purchase) =>
-    d.suppliers.rows.find((item) => item.id === row.supplierId)?.name ||
-    'Tedarikçi belirtilmemiş';
-  const remaining = (row: Purchase) =>
-    balance(row.totalCostWithShipping, paid.get(row.id!) || 0);
-  const rows = recentFirst(d.purchases.rows)
-    .filter((row) => row.id)
-    .map(
-      (row): RecordRow => ({
-        id: row.id!,
-        title: name(row),
-        subtitle:
-          displayDate(row.date) + ' · ' + (row.items?.length || 0) + ' grup',
-        value: money(row.totalCostWithShipping),
-        amount: row.totalCostWithShipping,
-        tone: amountTone(-row.totalCostWithShipping),
-        detail: d.purchasePayments.ready
-          ? remaining(row) > 0
-            ? money(remaining(row)) + ' kalan'
-            : 'Ödendi'
-          : undefined,
-        status: d.purchasePayments.ready
-          ? remaining(row) > 0
-            ? 'open'
-            : 'paid'
-          : undefined,
-        search: (row.items || []).map((item) => item.fishName).join(' '),
-        tags: {
-          period: calendarMonth(row.date),
-          supplier: row.supplierId || '',
-        },
-      }),
-    );
+  const removal = useRowRemoval();
+  const supplierById = new Map(d.suppliers.rows.map((row) => [row.id, row.name]));
+  const fishById = new Map(d.fish.rows.map((row) => [row.id, row]));
+  const name = (purchase: Purchase) => supplierById.get(purchase.supplierId || '') || 'Tedarikçi belirtilmemiş';
+  const purchases = recentFirst(purchasesWithBalance(d.purchases.rows, d.purchasePayments.rows)).filter((row) => row.id);
+  const history = recentFirst(d.purchasePayments.rows).filter((row) => row.id);
+  const paid = new Set(history.map((row) => row.purchaseId));
+  const selected = purchases.find((row) => row.id === selectedId);
+  const lockReason = (purchase: Purchase) =>
+    !d.purchasePayments.ready ? 'Ödeme durumu yükleniyor.'
+      : paid.has(purchase.id || '') ? 'Ödeme var'
+      : !purchase.inventoryVersion && purchase.items?.some((item) => item.tankId) ? 'Mutabakat gerekli'
+      : undefined;
+  const reverse = (row: (typeof history)[number]) =>
+    removal.open({
+      title: 'Ödemeyi geri al',
+      message: 'Tedarikçi borcu yeniden açılacak ve kasaya aynı tutarda düzeltme girişi yazılacak.',
+      remove: () => purchasePaymentService.reversePayment(row.id!),
+    });
+  const cancel = (id: string) => removal.open({
+    title: 'Alışı iptal et',
+    message: 'Alışın stok etkisi geri alınacak.',
+    remove: () => purchaseService.deletePurchase(id),
+  });
+  const supplierFilter = { key: 'supplier', label: 'Tedarikçi', options: personOptions(d.suppliers.rows) };
+
   return (
     <>
-      <RecordList
-        title="Balık alışları"
-        searchLabel="Tedarikçi veya tür ara"
-        rows={rows}
-        primary={{ label: 'Ödeme durumu', options: settlements }}
-        filters={[
-          {
-            key: 'period',
-            label: 'Dönem',
-            options: periodOptions(d.purchases.rows.map((row) => row.date)),
-          },
-          {
-            key: 'supplier',
-            label: 'Tedarikçi',
-            options: personOptions(d.suppliers.rows),
-          },
-        ]}
-        loading={!d.purchases.ready}
-        error={
-          d.purchases.error || d.suppliers.error || d.purchasePayments.error
-        }
-        onAdd={
-          d.ready && d.suppliers.ready && d.fish.ready
-            ? () => setAdd(true)
-            : undefined
-        }
-        addLabel="Balık alışı ekle"
-        rowActions={(id) => {
-          const purchase = d.purchases.rows.find((row) => row.id === id);
-          if (!purchase || !d.purchasePayments.ready) return [];
-          const editable = (paid.get(id) || 0) <= 0.005;
-          const pay = {
-            label: 'Öde',
-            icon: 'credit-card' as const,
-            onPress: () => setPayment(purchase),
-          };
-          if (!editable) return remaining(purchase) > 0 ? [pay] : [];
-          const edit = {
-            label: 'Düzenle',
-            icon: 'edit-2' as const,
-            onPress: () => setEdit(purchase),
-          };
-          return remaining(purchase) > 0
-            ? [pay, edit]
-            : [
-                edit,
-                {
-                  label: 'İptal et',
-                  icon: 'trash-2',
-                  destructive: true,
-                  onPress: () =>
-                    removal.open({
-                      title: 'Alışı iptal et',
-                      message: 'Alışın stok etkisi geri alınacak.',
-                      remove: () => purchaseService.deletePurchase(id),
-                    }),
-                },
-              ];
-        }}
-        open={(id) =>
-          setSelected(d.purchases.rows.find((row) => row.id === id))
-        }
-        summary={(items) => (
-          <SummaryLine label="Alış toplamı" value={money(sum(items))} />
-        )}
-      />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 8 }}>
+        <Button outline={showHistory} onPress={() => setShowHistory(false)}>Alışlar</Button>
+        <Button outline={!showHistory} onPress={() => setShowHistory(true)}>Ödeme geçmişi</Button>
+      </View>
+      {showHistory ? (
+        <RecordList
+          key="history"
+          title="Alış ödeme geçmişi"
+          searchLabel="Tedarikçi veya not ara"
+          rows={history.map((row) => ({
+            id: row.id!,
+            title: row.supplierName || supplierById.get(row.supplierId || '') || 'Tedarikçi',
+            subtitle: displayDate(row.date),
+            search: row.notes,
+            detail: row.linkedCash ? row.notes : 'Mutabakat gerekli',
+            value: money(row.paidAmount),
+            amount: row.paidAmount,
+            tags: { period: calendarMonth(row.date), supplier: row.supplierId || '' },
+          }))}
+          initialFilters={supplier ? { supplier } : undefined}
+          filters={[
+            { key: 'period', label: 'Dönem', options: periodOptions(history.map((row) => row.date)) },
+            supplierFilter,
+          ]}
+          loading={!d.purchasePayments.ready}
+          error={d.purchasePayments.error}
+          summary={(rows) => <SummaryLine label="Toplam ödeme" value={money(sum(rows))} />}
+          rowActions={(id) => {
+            const row = history.find((item) => item.id === id);
+            return row?.linkedCash ? [{
+              label: 'Ödemeyi geri al',
+              icon: 'rotate-ccw',
+              destructive: true,
+              onPress: () => reverse(row),
+            }] : [];
+          }}
+        />
+      ) : (
+        <RecordList
+          key="purchases"
+          title="Alışlar"
+          searchLabel="Tedarikçi veya tür ara"
+          rows={purchases.map((row) => ({
+            id: row.id!,
+            title: name(row),
+            subtitle: displayDate(row.date) + ' · ' + (row.items?.length || 0) + ' kalem',
+            value: money(row.totalCostWithShipping),
+            amount: row.totalCostWithShipping,
+            tone: amountTone(-row.totalCostWithShipping),
+            detail: d.purchasePayments.ready
+              ? row.remainingAmount > 0 ? money(row.remainingAmount) + ' kalan' : 'Ödendi'
+              : undefined,
+            status: d.purchasePayments.ready ? (row.remainingAmount > 0 ? 'open' : 'paid') : undefined,
+            search: (row.items || []).map((item) => [item.fishName, item.note, item.tankName].filter(Boolean).join(' ')).join(' '),
+            tags: {
+              period: calendarMonth(row.date),
+              supplier: row.supplierId || '',
+              fish: (row.items || []).map((item) => item.fishTypeId),
+              category: (row.items || []).map((item) => fishById.get(item.fishTypeId)?.categoryId || ''),
+            },
+          }))}
+          primary={{ label: 'Ödeme durumu', options: settlements }}
+          initialFilters={supplier ? { supplier } : undefined}
+          filters={[
+            { key: 'period', label: 'Dönem', options: periodOptions(purchases.map((row) => row.date)) },
+            supplierFilter,
+            { key: 'fish', label: 'Tür', options: personOptions(d.fish.rows) },
+            { key: 'category', label: 'Kategori', options: personOptions(d.fishCategories.rows) },
+          ]}
+          loading={!d.purchases.ready}
+          error={d.purchases.error || d.suppliers.error || d.purchasePayments.error}
+          onAdd={d.ready && d.suppliers.ready && d.fish.ready ? () => setAdd(true) : undefined}
+          addLabel="Alış ekle"
+          rowActions={(id) => {
+            const purchase = purchases.find((row) => row.id === id);
+            if (!purchase || !d.purchasePayments.ready) return [];
+            return [
+              ...(purchase.remainingAmount > 0 ? [{ label: 'Öde', icon: 'credit-card' as const, onPress: () => setPayment(purchase) }] : []),
+              ...(lockReason(purchase) ? [] : [
+                { label: 'Düzenle', icon: 'edit-2' as const, onPress: () => setEdit(purchase) },
+                { label: 'Alışı iptal et', icon: 'trash-2' as const, destructive: true, onPress: () => cancel(id) },
+              ]),
+            ];
+          }}
+          open={setSelectedId}
+          summary={(items) => {
+            const visible = new Set(items.map((row) => row.id));
+            const current = purchases.filter((row) => visible.has(row.id!));
+            return (
+              <>
+                <SummaryLine label="Alış toplamı" value={money(sum(items))} />
+                <SummaryLine label="Ödenen" value={money(current.reduce((amount, row) => amount + row.totalPaid, 0))} />
+                <SummaryLine label="Kalan" value={money(current.reduce((amount, row) => amount + row.remainingAmount, 0))} />
+              </>
+            );
+          }}
+        />
+      )}
       {removal.dialog}
       {add && <PurchaseForm onClose={() => setAdd(false)} />}
       {selected && (
-        <Dialog title={name(selected)} onClose={() => setSelected(undefined)}>
-          <SummaryLine
-            label="Alış toplamı"
-            value={money(selected.totalCostWithShipping)}
-          />
+        <Dialog title={name(selected)} onClose={() => setSelectedId(undefined)}>
+          <SummaryLine label="Alış toplamı" value={money(selected.totalCostWithShipping)} />
           <Text style={styles.muted}>{displayDate(selected.date)}</Text>
           {(selected.items || []).map((item, index) => (
             <Card key={index}>
-              <Text style={styles.label}>
-                {item.fishName || 'Balık'}
-                {item.tankName ? ' · ' + item.tankName : ''}
-              </Text>
-              <Text style={styles.muted}>
-                {item.qty} adet · {money(item.unitPrice)} / adet
-              </Text>
+              <Text style={styles.label}>{item.fishName || fishById.get(item.fishTypeId)?.name || 'Balık'}{item.tankName ? ' · ' + item.tankName : ''}</Text>
+              <Text style={styles.muted}>{item.qty} adet · {money(item.unitPrice)} / adet{item.grade ? ' · ' + gradeLabel(item.grade) : ''}</Text>
+              <SummaryLine label="Kalem toplamı" value={money(item.lineTotal)} />
+              {!!item.note && <Text style={styles.muted}>{item.note}</Text>}
             </Card>
           ))}
-          {!!selected.travelCost && (
-            <Text style={styles.muted}>
-              Yol gideri {money(selected.travelCost)}
-            </Text>
-          )}
-          {!!selected.notes && (
-            <Text style={styles.muted}>{selected.notes}</Text>
-          )}
+          {!!selected.travelCost && <SummaryLine label="Yol gideri" value={money(selected.travelCost)} />}
+          {!!selected.notes && <Text style={styles.muted}>{selected.notes}</Text>}
           {d.purchasePayments.ready && (
             <>
-              <SummaryLine
-                label="Kalan ödeme"
-                value={money(remaining(selected))}
-              />
-              {recentFirst(
-                d.purchasePayments.rows.filter(
-                  (row) => row.purchaseId === selected.id,
-                ),
-              ).map((row) => (
+              <SummaryLine label="Ödenen" value={money(selected.totalPaid)} />
+              <SummaryLine label="Kalan" value={money(selected.remainingAmount)} />
+              {history.filter((row) => row.purchaseId === selected.id).map((row) => (
                 <Card key={row.id}>
-                  <SummaryLine
-                    label={displayDate(row.date)}
-                    value={money(row.paidAmount)}
-                  />
+                  <SummaryLine label={displayDate(row.date)} value={money(row.paidAmount)} />
                   {!!row.notes && <Text style={styles.muted}>{row.notes}</Text>}
+                  {row.linkedCash && <Button outline onPress={() => { setSelectedId(undefined); reverse(row); }}>Ödemeyi geri al</Button>}
                 </Card>
               ))}
-
-              {remaining(selected) > 0 && (
-                <Button
-                  onPress={() => {
-                    setPayment(selected);
-                    setSelected(undefined);
-                  }}
-                >
-                  Ödeme gir
-                </Button>
+              {selected.remainingAmount > 0 && (
+                <Button onPress={() => { setPayment(selected); setSelectedId(undefined); }}>Ödeme gir</Button>
               )}
-              {(paid.get(selected.id!) || 0) <= 0.005 && (
-                <>
-                  <Button
-                    outline
-                    onPress={() => {
-                      setEdit(selected);
-                      setSelected(undefined);
-                    }}
-                  >
-                    Düzenle
-                  </Button>
-                  <RemoveAction
-                    label="Alışı iptal et"
-                    message="Alış iptal edilecek. Stok etkisi geri alınamazsa işlem durur."
-                    remove={() => purchaseService.deletePurchase(selected.id!)}
-                    onRemoved={() => setSelected(undefined)}
-                  />
-                </>
-              )}
+            </>
+          )}
+          {lockReason(selected) ? <Notice>{lockReason(selected)}</Notice> : (
+            <>
+              <Button outline onPress={() => { setEdit(selected); setSelectedId(undefined); }}>Düzenle</Button>
+              <RemoveAction
+                label="Alışı iptal et"
+                message="Alış iptal edilecek. Stok etkisi geri alınamazsa işlem durur."
+                remove={() => purchaseService.deletePurchase(selected.id!)}
+                onRemoved={() => setSelectedId(undefined)}
+              />
             </>
           )}
         </Dialog>
       )}
-      {edit && (
-        <PurchaseEdit purchase={edit} onClose={() => setEdit(undefined)} />
-      )}
+      {edit && <PurchaseEdit purchase={edit} onClose={() => setEdit(undefined)} />}
       {payment && (
         <PurchasePayForm
           purchase={payment}
-          remaining={remaining(payment)}
+          remaining={purchases.find((row) => row.id === payment.id)?.remainingAmount || 0}
           supplierName={name(payment)}
           onClose={() => setPayment(undefined)}
         />

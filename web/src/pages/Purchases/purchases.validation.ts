@@ -1,4 +1,5 @@
 import yup from '@validation';
+import { grades, gradeLabel } from '../../utils/partitions';
 import * as fields from 'src/components/common/Form/schemas/_common';
 
 // Purchase Form Schema
@@ -38,16 +39,22 @@ export const createPurchaseItemSchema = (
     size: fields
       .select(
         [
-          { value: 'small', label: 'Small' },
-          { value: 'medium', label: 'Medium' },
-          { value: 'large', label: 'Large' },
+          { value: 'small', label: 'Küçük' },
+          { value: 'medium', label: 'Orta' },
+          { value: 'large', label: 'Büyük' },
         ],
         'string',
         ['value', 'label'],
       )
       .label('Balık Boyu')
       .required('Balık boyu zorunludur'),
+    grade: fields.select(
+      [{ value: '', label: 'Belirtilmemiş' }, ...grades.map((grade) => ({ value: grade, label: gradeLabel(grade) }))],
+      'string',
+      ['value', 'label'],
+    ).label('Boy grubu').optional(),
     qty: fields.number
+      .integer('Miktar tam sayı olmalı')
       .label('Miktar')
       .min(1, 'Miktar en az 1 olmalı')
       .required('Miktar zorunludur'),

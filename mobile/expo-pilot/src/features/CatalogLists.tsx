@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import {
   collection,
@@ -14,9 +15,10 @@ import { fishService } from '../../../src/services/fishService';
 import { grades, gradeLabel } from '../../../src/v2/utils/partitions';
 import { parseNumber, errorMessage } from '../../../src/v2/mobile/model';
 import { Dialog, Choice, Field } from '../components/BusinessFormUI';
-import { RecordList } from '../components/RecordList';
+import { RecordList, SummaryLine } from '../components/RecordList';
 import { Button, Notice, money, styles } from '../components/ui';
 import { db } from './firebase';
+import { purchasesWithBalance } from '../../../src/v2/utils/purchaseAmounts';
 
 export type CatalogKind =
   | 'customers'
@@ -168,6 +170,27 @@ function EditableCatalog({ kind }: { kind: Editable }) {
   const removal = useRowRemoval();
   const categories = d.fishCategories;
   const [selected, setSelected] = useState<Row | null>();
+  const [supplierDetail, setSupplierDetail] = useState<Row>();
+  const router = useRouter();
+  const supplierBalances = useMemo(() => {
+    const sums = new Map<string, { purchases: number; paid: number; due: number }>();
+    if (kind !== 'suppliers') return sums;
+    for (const purchase of purchasesWithBalance(d.purchases.rows, d.purchasePayments.rows)) {
+      if (!purchase.supplierId) continue;
+      const summary = sums.get(purchase.supplierId) || { purchases: 0, paid: 0, due: 0 };
+      summary.purchases += Number(purchase.totalCostWithShipping) || 0;
+      summary.paid += purchase.totalPaid;
+      summary.due += purchase.remainingAmount;
+      sums.set(purchase.supplierId, summary);
+    }
+    return sums;
+  }, [kind, d.purchases.rows, d.purchasePayments.rows]);
+  const financeReady = d.purchases.ready && d.purchasePayments.ready;
+  const financeError = d.purchases.error || d.purchasePayments.error;
+  const openSupplierPurchases = (supplier: Row, payments = false) => {
+    setSupplierDetail(undefined);
+    router.navigate({ pathname: '/records', params: { screen: 'purchases', supplier: supplier.id, view: payments ? 'payments' : 'purchases' } });
+  };
   const meta = config[kind];
   const source =
     kind === 'customers'
@@ -200,9 +223,12 @@ function EditableCatalog({ kind }: { kind: Editable }) {
                 ? money(row.unitPrice)
                 : kind === 'customers'
                   ? types.find((t) => t.id === row.type)?.name
-                  : undefined,
+                  : kind === 'suppliers' && financeReady
+                    ? money(supplierBalances.get(row.id)?.due || 0)
+                    : undefined,
+            detail: kind === 'suppliers' && financeReady ? 'Açık borç' : undefined,
             status: row.type,
-            tags: { city: row.city || '', category: row.categoryId || '' },
+            tags: { city: row.city || '', category: row.categoryId || '', fish: row.fishIds || [] },
           }))}
         primary={
           kind === 'customers'
@@ -235,10 +261,12 @@ function EditableCatalog({ kind }: { kind: Editable }) {
                       .map((name) => ({ id: name, name })),
                   },
                 ]
-              : []
+              : kind === 'suppliers'
+                ? [{ key: 'fish', label: 'Balık türü', options: d.fish.rows.flatMap((fish) => fish.id ? [{ id: fish.id, name: fish.name }] : []) }]
+                : []
         }
         loading={!source.ready}
-        error={source.error || (hasCategory ? categories.error : '')}
+        error={source.error || (hasCategory ? categories.error : '') || (kind === 'suppliers' ? financeError : '')}
         onAdd={
           source.ready && (!hasCategory || categories.ready)
             ? () => setSelected(null)
@@ -274,9 +302,30 @@ function EditableCatalog({ kind }: { kind: Editable }) {
               ]
             : [];
         }}
-        open={(id) => setSelected(rows.find((row) => row.id === id))}
+        open={(id) => {
+          const row = rows.find((item) => item.id === id);
+          if (kind === 'suppliers') setSupplierDetail(row);
+          else setSelected(row);
+        }}
       />
       {removal.dialog}
+      {supplierDetail && (
+        <Dialog title={supplierDetail.name} onClose={() => setSupplierDetail(undefined)}>
+          {!!supplierDetail.phone && <Text style={styles.muted}>{supplierDetail.phone}</Text>}
+          {!!supplierDetail.address && <Text style={styles.muted}>{supplierDetail.address}</Text>}
+          {!!supplierDetail.notes && <Text style={styles.muted}>{supplierDetail.notes}</Text>}
+          {financeReady ? (
+            <>
+              <SummaryLine label="Toplam alış" value={money(supplierBalances.get(supplierDetail.id)?.purchases || 0)} />
+              <SummaryLine label="Toplam ödenen" value={money(supplierBalances.get(supplierDetail.id)?.paid || 0)} />
+              <SummaryLine label="Açık borç" value={money(supplierBalances.get(supplierDetail.id)?.due || 0)} />
+            </>
+          ) : <Notice warning={!!financeError}>{financeError || 'Alışlar ve ödemeler yükleniyor…'}</Notice>}
+          <Button onPress={() => openSupplierPurchases(supplierDetail)}>Alışlar ve ödemeler</Button>
+          <Button outline onPress={() => openSupplierPurchases(supplierDetail, true)}>Ödeme geçmişi</Button>
+          <Button outline onPress={() => { setSelected(supplierDetail); setSupplierDetail(undefined); }}>Düzenle</Button>
+        </Dialog>
+      )}
       {selected !== undefined && (
         <CatalogForm
           kind={kind}

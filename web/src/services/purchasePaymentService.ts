@@ -1,13 +1,17 @@
 import { collection, getDocs, query, orderBy } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { PurchasePayment, PurchasePaymentFormData } from '../types/purchasePayment';
-import { addLedgerPayment } from './paymentLedgerService';
+import { addLedgerPayment, reversePurchasePayment } from './paymentLedgerService';
 
 const COLLECTION_NAME = 'purchase_payments';
 
 class PurchasePaymentService {
   async addPayment(paymentData: PurchasePaymentFormData, operationId?: string): Promise<void> {
     await addLedgerPayment('purchase_payments', paymentData, operationId);
+  }
+
+  async reversePayment(id: string): Promise<void> {
+    await reversePurchasePayment(id);
   }
 
   async getAllPayments(): Promise<PurchasePayment[]> {

@@ -8,7 +8,7 @@ import { Btn, Card, Choice, Dialog, Field, ui, money, Page } from './ui';
 import { calendarDay, calendarMonth, displayDate } from '../utils/reportPeriod';
 import { validDay } from '../utils/breeding';
 import { categoryKey } from '../utils/expenseCategories';
-import { destination, grades, gradeLabel } from '../utils/partitions';
+import { destination, grades, gradeLabel, locationName } from '../utils/partitions';
 import { errorMessage, parseNumber } from './model';
 import { expenseService } from '../services/expenseService';
 import { purchaseService } from '../services/purchaseService';
@@ -16,6 +16,7 @@ import { purchasePaymentService } from '../services/purchasePaymentService';
 import type { Expense } from '../types/expense';
 import { cashService } from '../services/cashService';
 import type { Purchase, PurchaseItem } from '../types/purchase';
+import { purchaseLineTotal, purchaseTotals } from '../utils/purchaseAmounts';
 
 function useSubmit(onClose: () => void) {
   const [busy, setBusy] = useState(false);
@@ -231,6 +232,7 @@ export function PurchasesScreen() {
       {editing && (
         <PurchaseEdit
           purchase={editing}
+          allowCancel
           onClose={() => setEditing(undefined)}
         />
       )}
@@ -245,165 +247,201 @@ export function PurchasesScreen() {
     </Page>
   );
 }
-export function PurchaseForm({ onClose }: { onClose: () => void }) {
+type PurchaseLineDraft = PurchaseItem & { qtyText: string; priceText: string };
+
+const purchaseSizes = [
+  { id: 'small', name: 'Küçük' },
+  { id: 'medium', name: 'Orta' },
+  { id: 'large', name: 'Büyük' },
+] as const;
+
+export function PurchaseForm({
+  purchase,
+  onClose,
+  allowCancel = false,
+}: {
+  purchase?: Purchase;
+  onClose: () => void;
+  allowCancel?: boolean;
+}) {
   const d = useDataV2();
-  const [supplier, setSupplier] = useState('');
-  const [date, setDate] = useState(dateToday);
+  const [supplier, setSupplier] = useState(purchase?.supplierId || '');
+  const [date, setDate] = useState(() => purchase ? calendarDay(purchase.date) : dateToday());
   const [fish, setFish] = useState('');
   const [target, setTarget] = useState('');
   const [grade, setGrade] = useState('Satış');
-  const [quantity, setQuantity] = useState('');
+  const [size, setSize] = useState<NonNullable<PurchaseItem['size']>>('medium');
+  const [quantity, setQuantity] = useState('1');
   const [price, setPrice] = useState('');
-  const [travel, setTravel] = useState('0');
-  const [items, setItems] = useState<PurchaseItem[]>([]);
+  const [note, setNote] = useState('');
+  const [notes, setNotes] = useState(purchase?.notes || '');
+  const [travel, setTravel] = useState(String(purchase?.travelCost || 0));
+  const [items, setItems] = useState<PurchaseLineDraft[]>(
+    () => (purchase?.items || []).map((item) => ({
+      ...item, qtyText: String(item.qty), priceText: String(item.unitPrice),
+    })),
+  );
   const [localError, setLocalError] = useState('');
   const { busy, error, submit } = useSubmit(onClose);
+  const eligibleFish = d.suppliers.rows.find((item) => item.id === supplier)?.fishIds || [];
+  const fishes = d.fish.rows.filter((row) => row.id && eligibleFish.includes(row.id));
   const targets = d.current.rows
-    .filter((r) => r.isActive && r.slot)
-    .map((r) => ({
-      id: r.tankId + '|' + r.slot,
-      name: r.code + ' · ' + r.roomName,
+    .filter((row) => row.isActive && row.slot)
+    .map((row) => ({
+      id: row.tankId + '|' + row.slot,
+      name: locationName(d.current.tanks.find((tank) => tank.id === row.tankId), row.slot),
     }));
   const append = () => {
     try {
-      const f = d.fish.rows.find((x) => x.id === fish);
-      const row = d.current.rows.find(
-        (r) => r.tankId + '|' + r.slot === target && r.isActive,
-      );
-      if (!f?.id || !row?.slot) throw Error('Tür ve hedef tank seçin.');
-      const qty = parseNumber(quantity, true),
-        unitPrice = parseNumber(price);
+      const f = fishes.find((row) => row.id === fish);
+      const chosen = targets.find((row) => row.id === target);
+      if (!f?.id || !chosen) throw Error('Tedarikçinin balık türünü ve hedef tankı seçin.');
+      const qty = parseNumber(quantity, true);
+      const unitPrice = parseNumber(price);
       if (!qty) throw Error('Pozitif adet girin.');
       if (items.length >= 20) throw Error('En fazla 20 kalem.');
       setItems((old) => [
         ...old,
         {
           ...destination(target),
-          tankName: row.code,
+          tankName: chosen.name,
           fishTypeId: f.id!,
           fishName: f.name,
-          categoryName: f.categoryName || '',
+          categoryName: f.categoryName || d.fishCategories.rows.find((category) => category.id === f.categoryId)?.name || '',
           grade,
-          size: 'medium',
+          size,
           qty,
           unitPrice,
           unitCost: unitPrice,
-          lineTotal: Math.round(qty * unitPrice * 100) / 100,
+          lineTotal: purchaseLineTotal(qty, unitPrice),
+          qtyText: quantity,
+          priceText: price,
+          note,
         },
       ]);
-      setQuantity('');
+      setQuantity('1');
+      setNote('');
       setLocalError('');
     } catch (e) {
       setLocalError(errorMessage(e));
     }
   };
-  const gross = items.reduce((n, i) => n + i.lineTotal, 0);
+  const updateItem = (index: number, key: 'qtyText' | 'priceText', value: string) =>
+    setItems((previous) => previous.map((item, position) => position === index ? { ...item, [key]: value } : item));
+
+  const totals = purchaseTotals(items.map((item) => ({
+    lineTotal: purchaseLineTotal(Number(item.qtyText.replace(',', '.')), Number(item.priceText.replace(',', '.'))),
+  })), Number(travel.replace(',', '.')));
   return (
-    <Dialog title="Balık alış" onClose={onClose} busy={busy}>
+    <Dialog title={purchase ? 'Alışı düzenle' : 'Yeni alış'} onClose={onClose} busy={busy}>
       <Choice
         label="Tedarikçi"
         value={supplier}
-        options={d.suppliers.rows.map((s) => ({ id: s.id, name: s.name }))}
-        onChange={setSupplier}
+        options={d.suppliers.rows.map((row) => ({ id: row.id, name: row.name }))}
+        onChange={(id) => {
+          setSupplier(id);
+          setFish('');
+          setPrice('');
+        }}
       />
-      <Field label="Tarih" value={date} onChangeText={setDate} />
-      {items.map((i, index) => (
+      <Field label="Alış tarihi" value={date} onChangeText={setDate} />
+      {items.map((item, index) => (
         <Card key={index}>
-          <View style={ui.between}>
-            <Text style={ui.label}>
-              {i.tankName} · {i.fishName}
-            </Text>
-            <Btn
-              label="Kaldır"
-              alt
-              disabled={busy}
-              onPress={() =>
-                setItems((old) => old.filter((_, n) => n !== index))
-              }
-            />
-          </View>
-          <Text style={ui.text}>
-            {i.qty} adet · {money(i.lineTotal)}
+          <Text style={ui.label}>
+            {item.fishName} · {item.tankName || ''}
           </Text>
+          <Text style={ui.muted}>
+            {gradeLabel(item.grade) || purchaseSizes.find((option) => option.id === item.size)?.name}
+          </Text>
+          <Field label="Adet" value={item.qtyText} keyboardType="number-pad" onChangeText={(value) => updateItem(index, 'qtyText', value)} />
+          <Field label="Birim alış fiyatı" value={item.priceText} keyboardType="decimal-pad" onChangeText={(value) => updateItem(index, 'priceText', value)} />
+          {!!item.note && <Text style={ui.muted}>{item.note}</Text>}
+          <Btn
+            label="Kalemi kaldır"
+            alt
+            disabled={busy}
+            onPress={() => setItems((previous) => previous.filter((_, position) => position !== index))}
+          />
         </Card>
       ))}
       <Choice
         label="Balık türü"
         value={fish}
-        options={d.fish.rows
-          .filter((f) => f.id)
-          .map((f) => ({ id: f.id!, name: f.name }))}
-        onChange={setFish}
+        options={fishes.map((row) => ({ id: row.id!, name: row.name }))}
+        onChange={(id) => {
+          setFish(id);
+          setPrice(String(fishes.find((row) => row.id === id)?.unitPrice ?? 0));
+        }}
       />
       {!busy && <VisualTarget options={targets} value={target} onChange={setTarget} initiallyOpen={!target} stepByStep />}
+      <Choice label="Hedef tank / bölüm" value={target} options={targets} onChange={setTarget} />
+      <Choice label="Balık boyu" value={size} options={[...purchaseSizes]} onChange={(value) => setSize(value as typeof size)} />
       <Choice
-        label="Hedef tank / bölüm"
-        value={target}
-        options={targets}
-        onChange={setTarget}
-      />
-      <Choice
-        label="Boy"
+        label="Boy grubu"
         value={grade}
-        options={grades.map((g) => ({ id: g, name: gradeLabel(g) }))}
+        options={[{ id: '', name: 'Belirtilmemiş' }, ...grades.map((value) => ({ id: value, name: gradeLabel(value) }))]}
         onChange={setGrade}
       />
-      <Field
-        label="Adet"
-        value={quantity}
-        onChangeText={setQuantity}
-        keyboardType="number-pad"
-      />
-      <Field
-        label="Birim alış fiyatı"
-        value={price}
-        onChangeText={setPrice}
-        keyboardType="decimal-pad"
-      />
-      <Btn label="+ Kalem ekle" alt disabled={busy} onPress={append} />
-      <Field
-        label="Nakliye maliyeti"
-        value={travel}
-        onChangeText={setTravel}
-        keyboardType="decimal-pad"
-      />
-      <Text style={ui.label}>Balık toplamı {money(gross)}</Text>
-      {(localError || error) !== '' && (
-        <Text style={ui.error}>{localError || error}</Text>
-      )}
+      <Field label="Adet" value={quantity} onChangeText={setQuantity} keyboardType="number-pad" />
+      <Field label="Birim alış fiyatı" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+      <Field label="Kalem notu" value={note} onChangeText={setNote} />
+      <Btn label="Kalem ekle" alt disabled={busy || !d.ready} onPress={append} />
+      <Field label="Yol gideri" value={travel} onChangeText={setTravel} keyboardType="decimal-pad" />
+      <Field label="Alış notu" value={notes} onChangeText={setNotes} />
+      <Text style={ui.muted}>Ara toplam {money(totals.grossTotal)}</Text>
+      <Text style={ui.label}>Toplam maliyet {money(totals.totalCostWithShipping)}</Text>
+      {!!(localError || error) && <Text style={ui.error}>{error || localError}</Text>}
       <Btn
-        label="Alışı kaydet"
-        disabled={busy || !d.ready}
+        label={purchase ? 'Alışı güncelle' : 'Alışı kaydet'}
+        disabled={busy || !d.ready || !d.suppliers.ready}
         onPress={() =>
           submit(async (id) => {
-            if (
-              !items.length ||
-              !validDay(date) ||
-              !d.suppliers.rows.some((s) => s.id === supplier)
-            )
+            setLocalError('');
+            if (!items.length || !validDay(date) || !d.suppliers.rows.some((row) => row.id === supplier))
               throw Error('Tedarikçi, tarih ve alış kalemleri gerekli.');
-            const travelCost = parseNumber(travel);
+            const normalized = items.map(({ qtyText, priceText, ...item }) => {
+              const qty = parseNumber(qtyText, true);
+              const unitPrice = parseNumber(priceText);
+              const lineTotal = purchaseLineTotal(qty, unitPrice);
+              if (!qty || !Number.isFinite(lineTotal)) throw Error('Pozitif adet ve geçerli fiyat gerekli.');
+              return { ...item, qty, unitPrice, unitCost: unitPrice, lineTotal };
+            });
+            const travelCost = parseNumber(travel || '0');
             const monthKey = calendarMonth(date);
-            await purchaseService.addPurchase(
-              {
-                supplierId: supplier,
-                date: Timestamp.fromDate(new Date(date)),
-                monthKey,
-                year: Number(monthKey.slice(0, 4)),
-                items,
-                grossTotal: gross,
-                travelCost,
-                totalCostWithShipping:
-                  Math.round((gross + travelCost) * 100) / 100,
-              },
-              id,
-            );
+            const values = {
+              supplierId: supplier,
+              date: Timestamp.fromDate(new Date(date)),
+              monthKey,
+              year: Number(monthKey.slice(0, 4)),
+              items: normalized,
+              travelCost,
+              notes,
+              ...purchaseTotals(normalized, travelCost),
+            };
+            if (purchase?.id) await purchaseService.updatePurchase(purchase.id, values);
+            else await purchaseService.addPurchase(values, id);
           })
         }
       />
+      {allowCancel && purchase?.id && (
+        <Btn
+          label="Alışı iptal et"
+          alt
+          disabled={busy}
+          onPress={() => confirmAction(
+            'Alışı iptal et',
+            'Stok hareketi geri alınacak.',
+            [
+              { text: 'Vazgeç', style: 'cancel' },
+              { text: 'İptal et', style: 'destructive', onPress: () => submit(() => purchaseService.deletePurchase(purchase.id!)) },
+            ],
+          )}
+        />
+      )}
     </Dialog>
   );
 }
+
 export function PurchasePayForm({
   purchase,
   supplierName,
@@ -417,6 +455,7 @@ export function PurchasePayForm({
 }) {
   const [amount, setAmount] = useState(remaining.toFixed(2));
   const [date, setDate] = useState(dateToday);
+  const [notes, setNotes] = useState('');
   const { busy, error, submit } = useSubmit(onClose);
   return (
     <Dialog title={supplierName} onClose={onClose} busy={busy}>
@@ -427,7 +466,8 @@ export function PurchasePayForm({
         onChangeText={setAmount}
         keyboardType="decimal-pad"
       />
-      <Field label="Tarih" value={date} onChangeText={setDate} />
+      <Field label="Ödeme tarihi" value={date} onChangeText={setDate} />
+      <Field label="Ödeme notu" value={notes} onChangeText={setNotes} />
       {error !== '' && <Text style={ui.error}>{error}</Text>}
       <Btn
         label="Ödemeyi kaydet"
@@ -450,6 +490,7 @@ export function PurchasePayForm({
                 purchaseTotal: purchase.totalCostWithShipping,
                 paidAmount,
                 date: new Date(date),
+                notes,
               },
               id,
             );
@@ -531,136 +572,8 @@ export function CashScreen() {
   );
 }
 
-export function PurchaseEdit({
-  purchase,
-  onClose,
-}: {
-  purchase: Purchase;
-  onClose: () => void;
-}) {
-  const d = useDataV2();
-  const [supplier, setSupplier] = useState(purchase.supplierId || '');
-  const [date, setDate] = useState(calendarDay(purchase.date));
-  const [shipping, setShipping] = useState(String(purchase.travelCost || 0));
-  const [notes, setNotes] = useState(purchase.notes || '');
-  const [items, setItems] = useState(
-    (purchase.items || []).map((i) => ({
-      ...i,
-      qtyText: String(i.qty),
-      priceText: String(i.unitPrice),
-    })),
-  );
-  const { busy, error, submit } = useSubmit(onClose);
-  return (
-    <Dialog title="Alış düzenle" onClose={onClose} busy={busy}>
-      <Choice
-        label="Tedarikçi"
-        value={supplier}
-        options={d.suppliers.rows.map((s) => ({ id: s.id, name: s.name }))}
-        onChange={setSupplier}
-      />
-      <Field label="Tarih" value={date} onChangeText={setDate} />
-      {items.map((i, index) => (
-        <Card key={index}>
-          <Text style={ui.label}>
-            {i.fishName} · {i.tankName || ''}
-          </Text>
-          <Field
-            label="Adet"
-            value={i.qtyText}
-            onChangeText={(v) =>
-              setItems((old) =>
-                old.map((x, j) => (j === index ? { ...x, qtyText: v } : x)),
-              )
-            }
-            keyboardType="number-pad"
-          />
-          <Field
-            label="Birim fiyat"
-            value={i.priceText}
-            onChangeText={(v) =>
-              setItems((old) =>
-                old.map((x, j) => (j === index ? { ...x, priceText: v } : x)),
-              )
-            }
-            keyboardType="decimal-pad"
-          />
-          <Btn
-            label="Kalemi kaldır"
-            alt
-            onPress={() => setItems((old) => old.filter((_, j) => j !== index))}
-          />
-        </Card>
-      ))}
-      <Field
-        label="Yol gideri"
-        value={shipping}
-        onChangeText={setShipping}
-        keyboardType="decimal-pad"
-      />
-      <Field label="Not" value={notes} onChangeText={setNotes} />
-      {!!error && <Text style={ui.error}>{error}</Text>}
-      <Btn
-        label="Güncelle"
-        disabled={busy}
-        onPress={() =>
-          submit(async () => {
-            if (!purchase.id || !supplier || !validDay(date) || !items.length)
-              throw Error('Geçerli alış bilgileri girin.');
-            const normalized = items.map(({ qtyText, priceText, ...i }) => {
-              const qty = parseNumber(qtyText, true),
-                unitPrice = parseNumber(priceText);
-              if (!qty) throw Error('Pozitif adet gerekli.');
-              return {
-                ...i,
-                qty,
-                unitPrice,
-                unitCost: unitPrice,
-                lineTotal: Math.round(qty * unitPrice * 100) / 100,
-              };
-            });
-            const grossTotal = normalized.reduce((n, i) => n + i.lineTotal, 0),
-              travelCost = parseNumber(shipping);
-            const monthKey = date.slice(0, 7);
-            await purchaseService.updatePurchase(purchase.id, {
-              supplierId: supplier,
-              date: Timestamp.fromDate(new Date(date)),
-              monthKey,
-              year: Number(date.slice(0, 4)),
-              items: normalized,
-              grossTotal,
-              travelCost,
-              totalCostWithShipping: grossTotal + travelCost,
-              notes,
-            });
-          })
-        }
-      />
-      <Btn
-        label="Alışı iptal et"
-        alt
-        disabled={busy}
-        onPress={() =>
-          confirmAction(
-            'Alışı iptal et',
-            'Stok hareketi geri alınır. Devam edilsin mi?',
-            [
-              { text: 'Vazgeç' },
-              {
-                text: 'İptal et',
-                style: 'destructive',
-                onPress: () =>
-                  submit(async () => {
-                    if (purchase.id)
-                      await purchaseService.deletePurchase(purchase.id);
-                  }),
-              },
-            ],
-          )
-        }
-      />
-    </Dialog>
-  );
+export function PurchaseEdit(props: { purchase: Purchase; onClose: () => void; allowCancel?: boolean }) {
+  return <PurchaseForm {...props} />;
 }
 export function CashForm({
   onClose,

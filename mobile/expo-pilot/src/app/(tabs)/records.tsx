@@ -24,7 +24,7 @@ import { usePilot } from '../../features/session';
 export default function Records() {
   const router = useRouter();
   const focused = useIsFocused();
-  const { screen, stock, tank, section, operation, source, pair, batch, reviewPair, taskFilter, productionPeriod } =
+  const { screen, stock, tank, section, operation, source, pair, batch, reviewPair, taskFilter, productionPeriod, supplier, view } =
     useLocalSearchParams<{
       screen?: string;
       stock?: string;
@@ -36,6 +36,8 @@ export default function Records() {
       reviewPair?: string;
       taskFilter?: string;
       productionPeriod?: string;
+      supplier?: string;
+      view?: string;
       batch?: string;
     }>();
   const { refresh, session } = usePilot();
@@ -81,7 +83,7 @@ export default function Records() {
       case 'collections':
         return <CollectionsList />;
       case 'purchases':
-        return <PurchasesList />;
+        return <PurchasesList key={(supplier || '') + ':' + (view || '')} supplier={supplier} initialHistory={view === 'payments'} />;
       case 'pairs':
         return (
           <PairsList
