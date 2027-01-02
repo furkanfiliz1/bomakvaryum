@@ -149,6 +149,26 @@ export function cartTotals(lines: CartLine[], discount = 0) {
     gift: lines.reduce((sum, line) => sum + line.gift, 0),
   };
 }
+// A retry may already have committed. Only a transaction-level stock rejection
+// can reopen such a draft. Transport and authentication errors keep its ID.
+export function saleRejected(error: unknown, retrying: boolean) {
+  const code = (error as { code?: string } | undefined)?.code;
+  const message = error instanceof Error ? error.message : '';
+  if (!code && /Stok yetersiz|Bağlı stok kaydı bulunamadı|Kalem ve stok|Bölme değişti|Maliyet değişti|Arşiv veya pasif|Önce sayım|Eski stok tankı|Eski stok satışı|Satışın eski.*stok kapsamı/i.test(message))
+    return true;
+  return !retrying && (
+    [
+      'permission-denied',
+      'invalid-argument',
+      'failed-precondition',
+      'aborted',
+      'not-found',
+      'unauthenticated',
+    ].includes(code || '') ||
+    (!code && /stok kaydı|Geçersiz stok|Aynı stokta farklı/i.test(message))
+  );
+}
+
 export function buildCartSale(
   draft: SaleCartDraft,
   stocks: TankStock[],

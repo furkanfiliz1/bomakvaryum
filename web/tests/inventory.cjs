@@ -22,12 +22,29 @@ function harness() {
   return { state, save: exports.saveInventoryDocument };
 }
 const item = (quantity, gift = 0) => ({ tankId: 't', fishId: 'f', quantity, gift });
-test('sale, edit and cancellation reverse stock once', async () => {
- const { state, save } = harness();
- await save('sales', 'one', { items: [item(10, 2)] }, true); assert.equal(state['tankStocks/stock'].quantity, 88);
- await save('sales', 'one', { items: [item(10, 2)] }, true); assert.equal(state['tankStocks/stock'].quantity, 88);
- await save('sales', 'one', { items: [item(6)] }); assert.equal(state['tankStocks/stock'].quantity, 94);
- await save('sales', 'one', null); assert.equal(state['tankStocks/stock'].quantity, 100);
+test('cart charges 10, removes 12 with gifts and reverses stock once on edit and cancellation', async () => {
+  const { state, save } = harness();
+  const { emptyCart, makeCartLine, buildCartSale } = require('./helpers/store.cjs')().load('src/utils/saleCart.ts');
+  const tank = { ...state['tanks/t'], id: 't' };
+  const stock = { ...state['tankStocks/stock'], id: 'stock' };
+  const line = makeCartLine(stock, tank, { quantity: 10, gift: 2, unitPrice: 25 }, 'line');
+  const customer = { id: 'customer', name: 'QA' };
+  const sale = buildCartSale(
+    { ...emptyCart(), customerId: customer.id, lines: [line] },
+    [stock],
+    [tank],
+    [customer],
+  );
+  await save('sales', 'one', sale, true);
+  assert.equal(state['sales/one'].total, 250);
+  assert.equal(state['sales/one'].items[0].soldQuantity, 10);
+  assert.equal(state['tankStocks/stock'].quantity, 88);
+  await save('sales', 'one', sale, true);
+  assert.equal(state['tankStocks/stock'].quantity, 88);
+  await save('sales', 'one', { items: [item(6)] });
+  assert.equal(state['tankStocks/stock'].quantity, 94);
+  await save('sales', 'one', null);
+  assert.equal(state['tankStocks/stock'].quantity, 100);
 });
 test('insufficient stock writes neither sale nor inventory', async () => {
  const { state, save } = harness(); await assert.rejects(save('sales', 'one', { items: [item(101)] }, true)); assert.equal(state['tankStocks/stock'].quantity, 100); assert.equal(state['sales/one'], undefined);

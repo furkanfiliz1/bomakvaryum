@@ -41,6 +41,7 @@ import {
   cartTotals,
   emptyCart,
   lineProblem,
+  saleRejected,
   makeCartLine,
   restoreCart,
 } from '../../utils/saleCart';
@@ -73,26 +74,6 @@ export const useSaleCart = () => useContext(Context);
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'İşlem tamamlanamadı.');
 const integerText = (value: number) => value.toLocaleString('tr-TR');
-const rejectedStock = (e: unknown) =>
-  !(e as { code?: string } | undefined)?.code &&
-  /Stok yetersiz|Bağlı stok kaydı bulunamadı|Kalem ve stok|Bölme değişti|Maliyet değişti|Arşiv veya pasif|Önce sayım|Eski stok tankı|Eski stok satışı|Satışın eski.*stok kapsamı/i.test(
-    message(e),
-  );
-const definiteRejection = (e: unknown) => {
-  const code = (e as { code?: string } | undefined)?.code;
-  return (
-    rejectedStock(e) ||
-    [
-      'permission-denied',
-      'invalid-argument',
-      'failed-precondition',
-      'aborted',
-      'not-found',
-      'unauthenticated',
-    ].includes(code || '') ||
-    (!code && /stok kaydı|Geçersiz stok|Aynı stokta farklı/i.test(message(e)))
-  );
-};
 
 export function CartLineEditor({
   stock,
@@ -375,7 +356,7 @@ export function SaleCartProvider({
       setRevision((n) => n + 1);
       setToast('Satış kaydedildi ve stoklar güncellendi.');
     } catch (e) {
-      if (submitted && (rejectedStock(e) || (!retrying && definiteRejection(e))))
+      if (submitted && saleRejected(e, retrying))
         persist({ ...current.current, pending: undefined });
       setError(
         submitted && current.current.pending
@@ -641,7 +622,9 @@ export function SaleCartProvider({
             >
               <Box display="flex" justifyContent="space-between" alignItems="center" gap={1} mb={1}>
                 <Typography variant="body2" color="text.secondary">
-                  {integerText(totals.quantity)} balık + {integerText(totals.gift)} hediye
+                  {integerText(totals.quantity)} ücretli + {integerText(totals.gift)} hediye
+                  <br />
+                  Stoktan çıkacak: {integerText(totals.quantity + totals.gift)} adet
                 </Typography>
                 <Typography variant="h6" color="primary.main">
                   {currency(totals.total)}

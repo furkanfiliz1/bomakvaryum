@@ -19,7 +19,7 @@ export type RecordRow = {
   detail?: string;
   search?: string;
   status?: string;
-  tags?: Record<string, string>;
+  tags?: Record<string, string | string[]>;
   tone?: keyof typeof valueColors;
   amount?: number;
 };
@@ -66,12 +66,12 @@ export function RecordList({
   const matching = rows.filter(
     (row) =>
       (!status || (primary?.matches ? primary.matches(row, status) : row.status === status)) &&
-      Object.entries(selected).every(
-        ([key, value]) =>
-          !value ||
-          row.tags?.[key] === value ||
-          (key === 'period' && row.tags?.[key]?.startsWith(value)),
-      ) &&
+      Object.entries(selected).every(([key, value]) => {
+        if (!value) return true;
+        const tag = row.tags?.[key];
+        if (Array.isArray(tag)) return tag.includes(value);
+        return tag === value || (key === 'period' && tag?.startsWith(value));
+      }) &&
       [row.title, row.subtitle, row.search, row.value]
         .join(' ')
         .toLocaleLowerCase('tr')

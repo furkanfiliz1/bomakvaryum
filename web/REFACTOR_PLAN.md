@@ -533,3 +533,10 @@ Web ve mobil Yavru Takibi işlem menüsünden, Çıkmadı nedeniyle kapanmış k
 - Güncel görev sayısı İş Takibi ölçütlerinden gelir. Özet bağlantıları kontrol zamanı ve gecikenler filtrelerini açar.
 - Seçili dönem yumurta, çift çıkımı ve büyütme kayıtlarına uygulanır. Fiziksel stok ve boylama uyarıları güncel envantere dayanır.
 - Net, tahmini ve sayılmamış stok ayrı görünür. Satış değerleri sayım niteliğine göre ayrılır. Yayın ve manuel kabul #12 ve #60 altında izlenir.
+
+## 2 Ocak · Satış ve sepet eşitliği (#14, #15)
+
+- Web Satışlar, Stok ve Yerleşim girişleri ortak sepeti açar. Expo Satışlar ve Stok/Yerleşim kısayolları satış sepetini açar. İki istemcide tank/bölme seçimi mevcut 2D seçiciyi kullanır.
+- Expo sepetinde ücretli adet, hediye ve birim fiyat düzenlenebilir. Satış boyu stok önerilerinde sepetteki ücretli ve hediye adetleri kalan miktardan düşülür. Boy fiyatı, stok fiyatı ve katalog fiyatı sırası ile açık sıfır fiyat korunur. Kalem tutarı, ara toplam ve fiziksel stok çıkışı görünür.
+- Kesin stok reddinde sepet yeniden düzenlenebilir. Sonuç belirsizse aynı satış kimliği ve aynı içerikle yeniden denenir. Tahsilatlı ve mutabakat bekleyen satışlar düzenleme/iptale kapalıdır.
+- Web RecordTable ve RecordActions, Expo RecordList, Dialog ve satır menüsü korunur. Web tarih aralığı, tür ve kategori filtreleri, toplu iptal ve eski stok ekranı; Expo dönem, tür, kategori, ödeme durumu ve metin filtreleri ile hesap bazlı cihaz taslağı sunar. Web satış listesi yükleme/yenilemede okur, Expo mevcut canlı veri sağlayıcısını kullanır. Fiyat önerisi ve sepet doğrulaması ek Firestore sorgusu açmaz.
