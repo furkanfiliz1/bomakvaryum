@@ -73,6 +73,8 @@ export function PlacementViewer({
         scrollEnabled={false}
         onError={onUnavailable}
         onHttpError={onUnavailable}
+        onContentProcessDidTerminate={onUnavailable}
+        onRenderProcessGone={onUnavailable}
         onMessage={({ nativeEvent }) => {
           if (nativeEvent.url !== address.href) return;
           const event = readViewerEvent(nativeEvent.data);
