@@ -43,8 +43,18 @@ test('purchase, sale with gifts, payments, cash and reversals preserve the same 
     'purchase',
   );
   assert.equal(state['tankStocks/s'].quantity, 100);
+  assert.equal(state['tankStocks/s'].totalCost, 2000);
+  const original = state['purchases/' + purchase];
+  const eighty = { ...original.items[0], qty: 80, lineTotal: 1600 };
+  await purchases.updatePurchase(purchase, { items: [eighty], grossTotal: 1600, totalCostWithShipping: 1600 });
+  assert.equal(state['tankStocks/s'].quantity, 80);
+  assert.equal(state['tankStocks/s'].totalCost, 1600);
+  await purchases.deletePurchase(purchase);
+  assert.equal(state['tankStocks/s'].quantity, 0);
+  assert.equal(state['tankStocks/s'].totalCost, 0);
+  const replacement = await purchases.addPurchase(original, 'replacement');
   const pay = {
-    purchaseId: purchase,
+    purchaseId: replacement,
     supplierId: 'supplier',
     supplierName: 'QA',
     purchaseTotal: 2000,
@@ -57,7 +67,21 @@ test('purchase, sale with gifts, payments, cash and reversals preserve the same 
     payments.addPayment({ ...pay, paidAmount: 1201 }, 'overpay'),
     /kalan bakiyeyi/,
   );
-  await assert.rejects(purchases.deletePurchase(purchase), /Ödemesi bulunan/);
+  await assert.rejects(purchases.deletePurchase(replacement), /Ödemesi bulunan/);
+  const { purchasesWithBalance } = load('src/v2/utils/purchaseAmounts.ts');
+  const remaining = async () => purchasesWithBalance(await purchases.getAllPurchases(), await payments.getAllPayments())[0].remainingAmount;
+  assert.equal(await remaining(), 1200);
+  await assert.rejects(payments.addPayment({ ...pay, paidAmount: 700 }, 'pay'), /daha önce/);
+  await payments.reversePayment('pay');
+  await payments.reversePayment('pay');
+  await assert.rejects(payments.addPayment(pay, 'pay'), /geri alındı/);
+  assert.equal(await remaining(), 2000);
+  assert.equal(state['cash_transactions/purchase_payments-pay'].amount, 800);
+  assert.equal(state['cash_transactions/purchase-payment-reversal-pay'].amount, 800);
+  assert.equal(state['cash_transactions/purchase-payment-reversal-pay'].type, 'income');
+  assert.equal(state['tankStocks/s'].quantity, 100);
+  await payments.addPayment(pay, 'replacement-pay');
+  assert.equal(await remaining(), 1200);
   const data = {
     customerId: 'customer',
     customerName: 'QA',

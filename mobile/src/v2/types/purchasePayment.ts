@@ -10,6 +10,7 @@ export interface PurchasePayment {
   date: Date | Timestamp;
   notes?: string;
   createdAt?: Timestamp;
+  linkedCash?: boolean;
 }
 
 export interface PurchasePaymentFormData {

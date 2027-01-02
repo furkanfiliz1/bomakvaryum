@@ -1,9 +1,8 @@
 import { FormFilterSelect } from 'src/components/shared/FormFilterSelect';
 import { purchaseService } from '../../services/purchaseService';
-import { Purchase } from '../../types/purchase';
 import { formatTurkishCurrency as currency } from '../../utils/currency';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
-import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
+import { Workspace, FilterBar, matchesSearch, usePeriod, group, Summary } from 'src/components/Workspace';
 import { inPeriod } from 'src/utils/reportPeriod';
 import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, CircularProgress } from '@mui/material';
 import { useState, useEffect, useMemo } from 'react';
@@ -17,9 +16,13 @@ import { Supplier } from '../../types/supplier';
 import { Fish } from '../../types/fish';
 import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
 import { deleteRecords } from 'src/services/deleteService';
+import { purchasePaymentService } from '../../services/purchasePaymentService';
+import { purchasesWithBalance } from '../../utils/purchaseAmounts';
+import { useNavigate } from 'react-router-dom';
 
 const SuppliersPage = () => {
   const notice = useNotice();
+  const navigate = useNavigate();
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [fishes, setFishes] = useState<Fish[]>([]);
@@ -75,22 +78,29 @@ const SuppliersPage = () => {
     [matchedRows, period, query, fishes],
   );
 
-  const [purchases, setPurchases] = useState<Purchase[]>();
+  const [purchases, setPurchases] = useState<ReturnType<typeof purchasesWithBalance>>();
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
-    purchaseService
-      .getAllPurchases()
-      .then(setPurchases)
+    Promise.all([purchaseService.getAllPurchases(), purchasePaymentService.getAllPayments()])
+      .then(([documents, payments]) => setPurchases(purchasesWithBalance(documents, payments)))
       .catch(() => setUnavailable(true));
   }, []);
   const totals = useMemo(() => {
-    const result = new Map<string, number>();
-    for (const x of purchases || [])
-      if (x.supplierId && inPeriod(x.date, period))
-        result.set(x.supplierId, (result.get(x.supplierId) || 0) + Number(x.totalCostWithShipping || 0));
+    const result = new Map<string, { total: number; paid: number; due: number }>();
+    for (const purchase of purchases || []) {
+      if (!purchase.supplierId) continue;
+      const summary = result.get(purchase.supplierId) || { total: 0, paid: 0, due: 0 };
+      if (inPeriod(purchase.date, period)) summary.total += purchase.totalCostWithShipping;
+      summary.paid += purchase.totalPaid;
+      summary.due += purchase.remainingAmount;
+      result.set(purchase.supplierId, summary);
+    }
     return result;
   }, [purchases, period]);
-  const rows = filteredSuppliers.map((x) => ({ ...x, total: totals.get(x.id || '') || 0 }));
+  const rows = filteredSuppliers.map((supplier) => {
+    const summary = totals.get(supplier.id || '');
+    return { ...supplier, total: summary?.total || 0, paid: summary?.paid || 0, due: summary?.due || 0 };
+  });
   // Add Supplier Form
   const addForm = useForm<SupplierFormData>({
     defaultValues: { name: '', fishIds: [], phone: '', address: '', notes: '' },
@@ -284,7 +294,22 @@ const SuppliersPage = () => {
             ],
             ['Notlar', (x) => x.notes],
             ['Alış', (x) => (purchases ? currency(x.total) : '—'), (x) => x.total],
+            ['Açık borç', (x) => (purchases ? currency(x.due) : '—'), (x) => x.due],
           ]}
+          detail={(x) => (
+            <>
+              {purchases && <Summary items={[
+                ['Toplam ödenen', currency(x.paid)],
+                ['Açık borç', currency(x.due)],
+              ]} />}
+              <Button onClick={() => navigate('/purchases?supplier=' + encodeURIComponent(x.id || ''))}>
+                Alışlar ve ödemeler
+              </Button>
+              <Button onClick={() => navigate('/purchases?view=payments&supplier=' + encodeURIComponent(x.id || ''))}>
+                Ödeme geçmişi
+              </Button>
+            </>
+          )}
           actions={(x) => (
             <RecordActions
               edit={() => handleEditSupplier(x)}

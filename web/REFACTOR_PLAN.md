@@ -540,3 +540,10 @@ Web ve mobil Yavru Takibi işlem menüsünden, Çıkmadı nedeniyle kapanmış k
 - Expo sepetinde ücretli adet, hediye ve birim fiyat düzenlenebilir. Satış boyu stok önerilerinde sepetteki ücretli ve hediye adetleri kalan miktardan düşülür. Boy fiyatı, stok fiyatı ve katalog fiyatı sırası ile açık sıfır fiyat korunur. Kalem tutarı, ara toplam ve fiziksel stok çıkışı görünür.
 - Kesin stok reddinde sepet yeniden düzenlenebilir. Sonuç belirsizse aynı satış kimliği ve aynı içerikle yeniden denenir. Tahsilatlı ve mutabakat bekleyen satışlar düzenleme/iptale kapalıdır.
 - Web RecordTable ve RecordActions, Expo RecordList, Dialog ve satır menüsü korunur. Web tarih aralığı, tür ve kategori filtreleri, toplu iptal ve eski stok ekranı; Expo dönem, tür, kategori, ödeme durumu ve metin filtreleri ile hesap bazlı cihaz taslağı sunar. Web satış listesi yükleme/yenilemede okur, Expo mevcut canlı veri sağlayıcısını kullanır. Fiyat önerisi ve sepet doğrulaması ek Firestore sorgusu açmaz.
+
+## 2 Ocak · Alış, tedarikçi ve finans tutarlılığı (#16, #18, #20)
+
+- Web ve Expo alış formu mevcut 2D seçiciye bağlıdır. Alış düzenlemesinde mevcut stok kimliği korunur, adet ve birim fiyat değiştirilebilir ve yeni hedefe yeni kalem eklenebilir. Kuruş bazlı toplam hesapları aynı kurala göre yapılır.
+- Tedarikçilerde açık borç ve ödenen tutar, ödeme kimliğinin bağlı olduğu alış üzerinden hesaplanır. Tedarikçi detayından süzülmüş alışlar veya ödeme geçmişi açılır. Web tek seferlik alış/ödeme okumasını, Expo mevcut snapshot sağlayıcısını kullanır.
+- Hatalı alış ödemesinin geri alınması yalnız özgün bağlı kasa hareketi doğrulanırsa yapılır. Aynı işlemde tek ters kasa girişi oluşur, alışın ödeme revizyonu artar ve ödeme borç hesabından çıkar. Aynı kimlikle tekrar, ikinci ödeme veya düzeltme oluşturmaz. Önceki stok ve nakit hareketleri yeniden yazılmaz.
+- Sentetik kabul akışı 100 × 20 TL, 80 adede düzenleme, iptal, 800 TL kısmi ödeme ve ters kayıt doğrulamalarını içerir. Müşteri kısmi tahsilat senaryosu aynı finans testinde çalışır. Balık dışı stok ve gerçek mal iadesi için ayrı ürün ve muhasebe akışı kararı gerekir.

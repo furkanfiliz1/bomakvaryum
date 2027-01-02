@@ -22,6 +22,7 @@ const spec = {
   },
 } as const;
 const cents = (n: unknown) => Math.round(Number(n) * 100);
+const purchaseReversal = (id: string) => doc(db, 'cash_transactions', 'purchase-payment-reversal-' + id);
 
 export async function addLedgerPayment(kind: Kind, data: DocumentData, operationId?: string) {
   const s = spec[kind];
@@ -41,7 +42,14 @@ export async function addLedgerPayment(kind: Kind, data: DocumentData, operation
   await runTransaction(db, async (tx) => {
     const record = (await tx.get(parent)).data();
     const existing = await tx.get(payment);
-    if (existing.exists()) return;
+    if (existing.exists()) {
+      const saved = existing.data();
+      if (saved[s.link] !== id || cents(saved[s.amount]) !== amount)
+        throw Error('Bu işlem daha önce farklı bilgilerle kaydedildi. Ödeme geçmişini kontrol edin.');
+      return;
+    }
+    if (kind === 'purchase_payments' && (await tx.get(purchaseReversal(payment.id))).exists())
+      throw Error('Bu ödeme geri alındı. Yeni ödeme için formu yeniden açın.');
     if (!record) throw Error('Bağlı belge bulunamadı.');
     // Read the parent first. All new payments and document edits touch this
     // document, so concurrent writes force a Firestore transaction retry.
@@ -105,6 +113,48 @@ export async function deleteLedgerCollection(id: string) {
       });
     }
     if (sale) tx.update(parent, { paymentRevision: Number(sale.paymentRevision || 0) + 1 });
+    tx.delete(payment);
+  });
+}
+
+
+export async function reversePurchasePayment(id: string) {
+  const payment = doc(db, 'purchase_payments', id);
+  const reversal = purchaseReversal(id);
+  const cash = doc(db, 'cash_transactions', 'purchase_payments-' + id);
+  await runTransaction(db, async (tx) => {
+    if ((await tx.get(reversal)).exists()) return;
+    const record = (await tx.get(payment)).data();
+    if (!record || record.linkedCash !== true || !record.purchaseId)
+      throw Error('Ödeme veya bağlı kasa hareketi doğrulanamadı. Mutabakat gerekli.');
+    const parent = doc(db, 'purchases', record.purchaseId);
+    const purchase = (await tx.get(parent)).data();
+    const originalCash = (await tx.get(cash)).data();
+    const amount = cents(record.paidAmount);
+    if (
+      !purchase ||
+      !originalCash ||
+      originalCash.paymentKind !== 'purchase_payments' ||
+      originalCash.paymentId !== id ||
+      originalCash.type !== 'expense' ||
+      !originalCash.userId ||
+      !Number.isSafeInteger(amount) ||
+      amount <= 0 ||
+      cents(originalCash.amount) !== amount
+    )
+      throw Error('Ödeme veya bağlı kasa hareketi doğrulanamadı. Mutabakat gerekli.');
+
+    tx.set(reversal, {
+      userId: originalCash.userId,
+      username: originalCash.username || 'Dükkan',
+      amount: amount / 100,
+      type: 'income',
+      createdAt: Timestamp.now(),
+      paymentKind: 'purchase-payment-reversal',
+      paymentId: id,
+      description: (record.supplierName || 'Tedarikçi') + ' - Alış ödemesi düzeltmesi',
+    });
+    tx.update(parent, { paymentRevision: Number(purchase.paymentRevision || 0) + 1 });
     tx.delete(payment);
   });
 }

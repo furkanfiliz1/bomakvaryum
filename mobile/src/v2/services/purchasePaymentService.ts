@@ -4,7 +4,7 @@ import {
   PurchasePayment,
   PurchasePaymentFormData,
 } from '../types/purchasePayment';
-import { addLedgerPayment } from './paymentLedgerService';
+import { addLedgerPayment, reversePurchasePayment } from './paymentLedgerService';
 
 const COLLECTION_NAME = 'purchase_payments';
 
@@ -14,6 +14,10 @@ class PurchasePaymentService {
     operationId?: string,
   ): Promise<void> {
     await addLedgerPayment('purchase_payments', paymentData, operationId);
+  }
+
+  async reversePayment(id: string): Promise<void> {
+    await reversePurchasePayment(id);
   }
 
   async getAllPayments(): Promise<PurchasePayment[]> {

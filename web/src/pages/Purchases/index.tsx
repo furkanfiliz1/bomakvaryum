@@ -2,9 +2,9 @@ import { VisualTarget } from '../../components/shared/VisualTarget';
 import { FormFilterSelect } from 'src/components/shared/FormFilterSelect';
 import { useRef } from 'react';
 import { newId } from '../../services/layoutService';
-import { locations, destination, locationName } from '../../utils/partitions';
+import { locations, destination, locationName, gradeLabel } from '../../utils/partitions';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
-import { displayDate, calendarDay, inDateRange } from 'src/utils/reportPeriod';
+import { displayDate, calendarDay, calendarMonth, inDateRange } from 'src/utils/reportPeriod';
 import { Workspace, FilterBar, matchesSearch, usePeriod, group, Summary } from 'src/components/Workspace';
 import { inPeriod, dayNumber } from 'src/utils/reportPeriod';
 import { formatTurkishCurrency as currency } from 'src/utils/currency';
@@ -50,10 +50,15 @@ import {
 } from './purchases.validation';
 import { useMemo } from 'react';
 import { oneByOne, useBulkDelete } from 'src/hooks/useDelete';
+import { useSearchParams } from 'react-router-dom';
+import { purchaseLineTotal, purchaseTotals, purchasesWithBalance } from '../../utils/purchaseAmounts';
 
 const PurchasesPage = () => {
   const notice = useNotice();
   const theme = useTheme();
+  const [params] = useSearchParams();
+  const linkedSupplier = params.get('supplier') || '';
+  const linkedHistory = params.get('view') === 'payments';
 
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [payments, setPayments] = useState<PurchasePayment[]>([]);
@@ -64,7 +69,6 @@ const PurchasesPage = () => {
   const [fishes, setFishes] = useState<Fish[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
 
-  console.log('suppliers', suppliers);
   const [tanks, setTanks] = useState<Tank[]>([]);
   const [occupancy, setOccupancy] = useState<TankStock[]>();
   const [filteredFishes, setFilteredFishes] = useState<Fish[]>([]);
@@ -75,9 +79,10 @@ const PurchasesPage = () => {
     (Purchase & { totalPaid: number; remainingAmount: number }) | null
   >(null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
+  const [paymentDate, setPaymentDate] = useState(() => calendarDay(new Date()));
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
-  const [currentTab, setCurrentTab] = useState(0);
+  const [currentTab, setCurrentTab] = useState(linkedHistory ? 2 : 0);
 
   // Items state
   const [purchaseItems, setPurchaseItems] = useState<
@@ -116,6 +121,7 @@ const PurchasesPage = () => {
       categoryId: '',
       fishTypeId: '',
       size: 'medium',
+      grade: '',
       qty: 1,
       unitPrice: 0,
       note: '',
@@ -146,6 +152,7 @@ const PurchasesPage = () => {
 
   const submission = useRef('');
   const paymentOperation = useRef('');
+  const saving = useRef(false);
   const tankOptions = locations(tanks).map((t) => ({ value: t.id, label: t.name }));
 
   // Watch item form fields
@@ -194,9 +201,14 @@ const PurchasesPage = () => {
 
   // Filter Form
   const filterForm = useForm({
-    defaultValues: { supplierId: '', categoryId: '', fishTypeId: '', startDate: '', endDate: '' },
+    defaultValues: { supplierId: linkedSupplier, categoryId: '', fishTypeId: '', startDate: '', endDate: '' },
     resolver: yupResolver(purchaseFilterSchemaWithOptions),
   });
+
+  useEffect(() => {
+    filterForm.setValue('supplierId', linkedSupplier);
+    setCurrentTab(linkedHistory ? 2 : 0);
+  }, [filterForm, linkedHistory, linkedSupplier]);
 
   const filterSupplierId = filterForm.watch('supplierId');
   const filterCategoryId = filterForm.watch('categoryId');
@@ -382,20 +394,7 @@ const PurchasesPage = () => {
       setPurchases(purchasesData);
       setPayments(paymentsData);
 
-      // Satın alımları ödemelerle birleştir
-      const purchasesWithPaymentsData = purchasesData.map((purchase) => {
-        const purchasePayments = paymentsData.filter((p) => p.purchaseId === purchase.id);
-        const totalPaid = purchasePayments.reduce((sum, p) => sum + p.paidAmount, 0);
-        const remainingAmount = purchase.totalCostWithShipping - totalPaid;
-
-        return {
-          ...purchase,
-          totalPaid,
-          remainingAmount,
-        };
-      });
-
-      setPurchasesWithPayments(purchasesWithPaymentsData);
+      setPurchasesWithPayments(purchasesWithBalance(purchasesData, paymentsData));
     } catch (error) {
       console.error('Error loading data:', error);
       notice({
@@ -488,7 +487,7 @@ const PurchasesPage = () => {
   const handleAddItem = itemForm.handleSubmit((data) => {
     const qty = Number(data.qty);
     const unitPrice = Number(data.unitPrice);
-    const lineTotal = qty * unitPrice;
+    const lineTotal = purchaseLineTotal(qty, unitPrice);
     setPurchaseItems([
       ...purchaseItems,
       {
@@ -500,6 +499,7 @@ const PurchasesPage = () => {
         unitCost: unitPrice,
         lineTotal,
         note: data.note,
+        grade: data.grade || '',
         ...destination(data.tankId || ''),
       },
     ]);
@@ -509,6 +509,7 @@ const PurchasesPage = () => {
       categoryId: '',
       fishTypeId: '',
       size: 'medium',
+      grade: '',
       qty: 1,
       unitPrice: 0,
       note: '',
@@ -522,30 +523,43 @@ const PurchasesPage = () => {
     setPurchaseItems(purchaseItems.filter((_, i) => i !== index));
   };
 
-  // Calculate totals
-  const grossTotal = purchaseItems.reduce((sum, item) => sum + Number(item.lineTotal), 0);
   const travelCost = Number(watchTravelCost) || 0;
-  const totalCostWithShipping = grossTotal + travelCost;
+  const { grossTotal, totalCostWithShipping } = purchaseTotals(purchaseItems, travelCost);
+
+  const updateItemAmount = (index: number, key: 'qty' | 'unitPrice', value: number) => {
+    setPurchaseItems((items) =>
+      items.map((item, i) => {
+        if (i !== index) return item;
+        const updated = { ...item, [key]: value };
+        return { ...updated, lineTotal: purchaseLineTotal(updated.qty, updated.unitPrice) };
+      }),
+    );
+  };
 
   // Handle add purchase
   const handleAddPurchase = async (data: PurchaseFormData) => {
-    if (purchaseItems.length === 0) {
+    if (saving.current) return;
+    if (
+      !purchaseItems.length ||
+      purchaseItems.some((item) => !Number.isSafeInteger(item.qty) || item.qty < 1 ||
+        !Number.isFinite(item.unitPrice) || item.unitPrice < 0 || !Number.isFinite(item.lineTotal))
+    ) {
       notice({
         variant: 'error',
         title: 'Hata',
-        message: 'En az bir ürün eklemelisiniz',
+        message: 'Pozitif tam adet ve geçerli birim fiyat içeren en az bir kalem ekleyin.',
         buttonTitle: 'Tamam',
       });
       return;
     }
 
+    saving.current = true;
     try {
       setLoading(true);
 
       const purchaseDate = new Date(data.date);
-      const year = purchaseDate.getFullYear();
-      const month = String(purchaseDate.getMonth() + 1).padStart(2, '0');
-      const monthKey = `${year}-${month}`;
+      const monthKey = calendarMonth(data.date);
+      const year = Number(monthKey.slice(0, 4));
 
       const items: PurchaseItem[] = purchaseItems.map((item) => ({
         fishTypeId: item.fishTypeId,
@@ -619,6 +633,7 @@ const PurchasesPage = () => {
         });
       }
 
+      saving.current = false;
       handleCloseDialog();
       await loadData();
     } catch (error) {
@@ -630,6 +645,7 @@ const PurchasesPage = () => {
         buttonTitle: 'Tamam',
       });
     } finally {
+      saving.current = false;
       setLoading(false);
     }
   };
@@ -643,6 +659,7 @@ const PurchasesPage = () => {
   // Handle open partial payment
   const handleOpenPartialPayment = (purchase: Purchase & { totalPaid: number; remainingAmount: number }) => {
     paymentOperation.current = newId();
+    setPaymentDate(calendarDay(new Date()));
     setSelectedPurchase(purchase);
     setPaymentAmount(0);
     setPaymentNotes('');
@@ -652,6 +669,7 @@ const PurchasesPage = () => {
   // Handle open full payment
   const handleOpenFullPayment = (purchase: Purchase & { totalPaid: number; remainingAmount: number }) => {
     paymentOperation.current = newId();
+    setPaymentDate(calendarDay(new Date()));
     setSelectedPurchase(purchase);
     setPaymentAmount(purchase.remainingAmount);
     setPaymentNotes('Tam Ödeme');
@@ -660,8 +678,8 @@ const PurchasesPage = () => {
 
   // Handle add payment
   const handleAddPayment = async () => {
-    if (loading) return;
-    if (!selectedPurchase || paymentAmount <= 0) {
+    if (loading || saving.current) return;
+    if (!selectedPurchase || !Number.isFinite(paymentAmount) || paymentAmount <= 0 || !paymentDate) {
       notice({
         variant: 'error',
         title: 'Hata',
@@ -681,6 +699,7 @@ const PurchasesPage = () => {
       return;
     }
 
+    saving.current = true;
     try {
       setLoading(true);
       const supplier = suppliers.find((s) => s.id === selectedPurchase.supplierId);
@@ -692,7 +711,7 @@ const PurchasesPage = () => {
           supplierName: supplier?.name || 'Bilinmeyen Tedarikçi',
           purchaseTotal: selectedPurchase.totalCostWithShipping,
           paidAmount: paymentAmount,
-          date: new Date(),
+          date: new Date(paymentDate),
           notes: paymentNotes,
         },
         paymentOperation.current,
@@ -717,6 +736,29 @@ const PurchasesPage = () => {
         buttonTitle: 'Tamam',
       });
     } finally {
+      saving.current = false;
+      setLoading(false);
+    }
+  };
+
+  const reversePayment = async (payment: PurchasePayment) => {
+    if (saving.current || !payment.id || !payment.linkedCash ||
+      !window.confirm('Hatalı ödeme kaydı geri alınacak. Tedarikçi borcu yeniden açılacak ve kasaya aynı tutarda düzeltme girişi yazılacak. Devam edilsin mi?'))
+      return;
+    saving.current = true;
+    setLoading(true);
+    try {
+      await purchasePaymentService.reversePayment(payment.id);
+      await loadData();
+    } catch (error) {
+      notice({
+        variant: 'error',
+        title: 'Ödeme geri alınamadı',
+        message: error instanceof Error ? error.message : 'İşlem tamamlanamadı.',
+        buttonTitle: 'Tamam',
+      });
+    } finally {
+      saving.current = false;
       setLoading(false);
     }
   };
@@ -763,6 +805,7 @@ const PurchasesPage = () => {
 
   // Handle close dialog
   const handleCloseDialog = () => {
+    if (saving.current) return;
     setOpenDialog(false);
     setEditingPurchaseId(null);
     setPurchaseItems([]);
@@ -922,6 +965,11 @@ const PurchasesPage = () => {
               ['Ödenen', (x) => currency(x.paidAmount), (x) => x.paidAmount],
               ['Not', (x) => x.notes],
             ]}
+            actions={(x) => x.linkedCash ? (
+              <Button size="small" color="error" disabled={loading} onClick={() => void reversePayment(x)}>
+                Ödemeyi geri al
+              </Button>
+            ) : <small>Mutabakat gerekli</small>}
           />
         ) : (
           <RecordTable
@@ -979,7 +1027,7 @@ const PurchasesPage = () => {
                 {x.items?.map((i, j) => (
                   <p key={j}>
                     <b>{fishName(i.fishTypeId)}</b> · {i.tankName || tanks.find((t) => t.id === i.tankId)?.name || '—'}{' '}
-                    · {i.size === 'small' ? 'Küçük' : i.size === 'large' ? 'Büyük' : 'Orta'} · {i.qty} adet ×{' '}
+                    · {gradeLabel(i.grade) || (i.size === 'small' ? 'Küçük' : i.size === 'large' ? 'Büyük' : 'Orta')} · {i.qty} adet ×{' '}
                     {currency(i.unitPrice)} · Maliyet {currency(i.unitCost ?? i.unitPrice)} · {currency(i.lineTotal)}{' '}
                     {i.note}
                   </p>
@@ -992,7 +1040,7 @@ const PurchasesPage = () => {
         <Dialog
           className="bom-editor"
           open={openPaymentDialog}
-          onClose={() => setOpenPaymentDialog(false)}
+          onClose={() => { if (!saving.current) setOpenPaymentDialog(false); }}
           maxWidth="sm"
           fullWidth
         >
@@ -1023,6 +1071,16 @@ const PurchasesPage = () => {
             />
 
             <TextField
+              label="Ödeme tarihi"
+              type="date"
+              size="small"
+              fullWidth
+              InputLabelProps={{ shrink: true }}
+              value={paymentDate}
+              onChange={(e) => setPaymentDate(e.target.value)}
+              disabled={loading}
+            />
+            <TextField
               fullWidth
               label="Not"
               multiline
@@ -1038,6 +1096,7 @@ const PurchasesPage = () => {
                 setSelectedPurchase(null);
               }}
               color="inherit"
+              disabled={loading}
             >
               İptal
             </Button>
@@ -1125,14 +1184,34 @@ const PurchasesPage = () => {
                               </Typography>
                               <Typography variant="caption" color="text.secondary">
                                 {category?.name || '-'} | Boy:{' '}
-                                {item.size === 'small' ? 'Small' : item.size === 'medium' ? 'Medium' : 'Large'} |
+                                {gradeLabel(item.grade) || (item.size === 'small' ? 'Küçük' : item.size === 'large' ? 'Büyük' : 'Orta')} |
                                 Miktar: {item.qty} | Birim: ₺{Number(item.unitPrice).toFixed(2)} | Toplam: ₺
                                 {Number(item.lineTotal).toFixed(2)}
                               </Typography>
                               <Typography variant="caption" color="text.secondary" display="block">
                                 Stok Maliyeti:{' '}
-                                {item.unitCost === 0 ? 'Kendi Üretim' : `₺${Number(item.unitCost).toFixed(2)}`}
+                                {currency(item.unitPrice)}
                               </Typography>
+                              {editingPurchaseId && (
+                                <Stack direction="row" gap={1} mt={1}>
+                                  <TextField
+                                    label="Adet"
+                                    type="number"
+                                    size="small"
+                                    value={item.qty || ''}
+                                    inputProps={{ min: 1, step: 1 }}
+                                    onChange={(event) => updateItemAmount(index, 'qty', Number(event.target.value))}
+                                  />
+                                  <TextField
+                                    label="Birim alış fiyatı"
+                                    type="number"
+                                    size="small"
+                                    value={item.unitPrice}
+                                    inputProps={{ min: 0, step: 0.01 }}
+                                    onChange={(event) => updateItemAmount(index, 'unitPrice', Number(event.target.value))}
+                                  />
+                                </Stack>
+                              )}
                               {tank && (
                                 <Typography variant="caption" color="text.secondary" display="block">
                                   Tank: {tank.name} ({tank.code})
