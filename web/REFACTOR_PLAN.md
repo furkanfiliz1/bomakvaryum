@@ -550,4 +550,5 @@ Web ve mobil Yavru Takibi işlem menüsünden, Çıkmadı nedeniyle kapanmış k
 
 ## Yavru al · Fayans hedefi
 
-- Web ve mobil 2D hedef seçicisinde yumurta aşamasındaki açık parti yalnız bulunduğu bölmenin doluluğunu gösterir. Hedef seçilebilir kalır. Kapalı parti doluluk oluşturmaz.
+- Web ve mobil yavru formlarının 2D hedef seçicisinde açık yumurta partisi yalnız bulunduğu bölümde dolu görünür. Hedef seçilebilir kalır. Kapalı parti doluluk oluşturmaz.
+- Expo Yerleşim akvaryum detayı ve alt işlem formları aynı native modal sunumunu kullanır. Cihaz kabulünde kayıt sonrası oda değiştirip yeni tank detayını aç.
