@@ -1,0 +1,35 @@
+name: iOS TestFlight - mobile acceptance
+on:
+  push:
+    branches: ['testflight/mobile-fixes-20270102']
+    paths: ['.github/workflows/ios-testflight-acceptance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  testflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: mobile/expo-pilot
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify configured EAS access
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN repository secret is not configured. Add an authorized Expo access token in GitHub Settings > Secrets and variables > Actions, then re-run."
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/expo-pilot/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Build and submit existing TestFlight profile
+        run: npx --yes eas-cli build --platform ios --profile testflight --non-interactive --auto-submit
