@@ -5,7 +5,7 @@ import {
   type Href,
 } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Choice } from '../../components/choice';
 import {
   Button,
@@ -219,7 +219,8 @@ export default function PlacementScreen() {
     (richMode !== 'front' || frontRack) &&
     !viewerUnavailable;
   return (
-    <View style={styles.page}>
+    <ScrollView style={styles.page} contentContainerStyle={local.scrollContent}
+      keyboardShouldPersistTaps="handled" pinchGestureEnabled={false}>
       <View style={local.content}>
         <Text accessibilityRole="header" style={styles.pageTitle}>
           Yerleşim
@@ -250,30 +251,27 @@ export default function PlacementScreen() {
             Set grupları
           </Button>
         </View>
-        <View style={local.row}>
-          <Choice
-            label="Kat seç"
-            options={plan.floors}
-            value={floor?.id}
-            onChange={id => {
-              setFloor(id);
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+          contentContainerStyle={local.locationButtons}>
+          {plan.floors.map(item => (
+            <Button key={item.id} outline={item.id !== floor?.id} onPress={() => {
+              setFloor(item.id);
               setDetailOpen(false);
               setRoom('');
               setRack('');
               setTank('');
               setPart('');
-            }}
-          />
-          <Choice
-            label={mode === 'floor' ? 'Oda veya alan seç' : 'Oda seç'}
-            options={mode === 'floor' ? areas : rooms}
-            value={mode === 'floor' ? (floorArea?.id || room?.id) : room?.id}
-            onChange={(id) => {
-              if (rooms.some((item) => item.id === id)) openRoom(id, true);
-              else setRoom(id);
-            }}
-          />
-        </View>
+            }}>{item.name}</Button>
+          ))}
+          <View style={local.locationDivider} />
+          {(mode === 'floor' ? areas : rooms).map(item => (
+            <Button key={item.id} outline={item.id !== (mode === 'floor' ? floorArea?.id || room?.id : room?.id)}
+              onPress={() => {
+                if (rooms.some(r => r.id === item.id)) openRoom(item.id, true);
+                else setRoom(item.id);
+              }}>{item.name}</Button>
+          ))}
+        </ScrollView>
         <Segments
           options={views}
           value={mode}
@@ -409,7 +407,7 @@ export default function PlacementScreen() {
           </DataProvider>
         )}
       </View>
-    </View>
+    </ScrollView>
   );
 }
 function PlacementTank({
@@ -495,13 +493,15 @@ function PlacementTank({
 }
 
 const local = StyleSheet.create({
+  scrollContent: { flexGrow: 1, paddingBottom: 24 },
+  locationButtons: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  locationDivider: { width: 1, height: 28, backgroundColor: color.edge, marginHorizontal: 2 },
   content: {
-    flex: 1,
     width: '100%',
     maxWidth: 740,
     alignSelf: 'center',
     padding: 12,
-    gap: 9,
+    gap: 8,
     backgroundColor: color.background,
   },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },

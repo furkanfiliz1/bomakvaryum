@@ -205,7 +205,7 @@ export function PlanCanvas({
       onLayout={(event) => setWidth(Math.max(1, event.nativeEvent.layout.width))}
     >
       {mode === '2D' ? (
-        <GestureDetector gesture={gesture}>
+        <GestureDetector gesture={gesture} touchAction="none">
           <View
             collapsable={false}
             style={[
@@ -378,7 +378,7 @@ export function PlanCanvas({
           </View>
         </GestureDetector>
       ) : (
-        <GestureDetector gesture={orbitGesture}>
+        <GestureDetector gesture={orbitGesture} touchAction="none">
           <View
             collapsable={false}
             style={[

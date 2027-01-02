@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, color, styles } from './ui';
 
@@ -34,6 +35,7 @@ export function Panel({
   const { bottom } = useSafeAreaInsets();
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardAvoidingView
         style={[local.overlay, compact && local.compactOverlay]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -76,6 +78,7 @@ export function Panel({
           {children}
         </View>
       </KeyboardAvoidingView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

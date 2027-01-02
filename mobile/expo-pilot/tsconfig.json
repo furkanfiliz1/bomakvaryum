@@ -19,6 +19,7 @@
       "firebase/*": [
         "./node_modules/firebase/*"
       ],
+      "react-native-gesture-handler": ["./node_modules/react-native-gesture-handler"],
       "react-native-svg": [
         "./node_modules/react-native-svg"
       ]

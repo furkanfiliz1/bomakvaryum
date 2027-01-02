@@ -20,6 +20,12 @@ export const ui = StyleSheet.create({
   text: { color: color.ink, fontSize: 14 },
   error: { color: color.error, fontSize: 13 },
   input: fieldStyle,
+  body: { gap: 9, paddingBottom: 12 },
+  btn: styles.button,
+  btnAlt: styles.outline,
+  btnText: styles.buttonText,
+  altText: { color: color.ink },
+  disabled: { opacity: 0.45 },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   between: {
     flexDirection: 'row',
@@ -107,6 +113,8 @@ export function Dialog({
   title,
   headerAction,
   footer,
+  overlay,
+  closeOverlay,
   children,
   onClose,
   busy,
@@ -114,26 +122,32 @@ export function Dialog({
   title: string;
   headerAction?: ReactNode;
   footer?: ReactNode;
+  overlay?: ReactNode;
+  closeOverlay?: () => void;
   children: ReactNode;
   onClose: () => void;
   busy?: boolean;
 }) {
   return (
     <Panel
-      title={title}
-      headerAction={headerAction}
+      title={overlay ? 'Seçim' : title}
+      headerAction={overlay ? undefined : headerAction}
       onClose={() => {
-        if (!busy) onClose();
+        if (overlay) closeOverlay?.();
+        else if (!busy) onClose();
       }}
     >
+      {overlay ? <View style={{ flexShrink: 1, minHeight: 0 }}>{overlay}</View> : <>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ gap: 9 }}
-        style={{ flexGrow: 0 }}
+        style={{ flexGrow: 0, flexShrink: 1 }}
+        pinchGestureEnabled={false}
       >
         {children}
       </ScrollView>
       {footer}
+      </>}
     </Panel>
   );
 }
