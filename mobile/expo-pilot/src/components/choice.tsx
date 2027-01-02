@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -17,6 +17,28 @@ import { Button, color, styles } from './ui';
 
 export type Option = { id: string; name: string; detail?: string };
 
+type RegisterClose = (close: () => void) => () => void;
+const PanelHostContext = createContext<RegisterClose | null>(null);
+
+// Keep one native dialog presented while a detail screen swaps its forms.
+export function PanelHost({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  const activeClose = useRef<(() => void) | null>(null);
+  const register = useRef<RegisterClose>((close) => {
+    activeClose.current = close;
+    return () => {
+      if (activeClose.current === close) activeClose.current = null;
+    };
+  }).current;
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={() => (activeClose.current ?? onClose)()}>
+      <GestureHandlerRootView style={local.modalRoot}>
+        <PanelHostContext.Provider value={register}>{children}</PanelHostContext.Provider>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
+
 export function Panel({
   title,
   subtitle,
@@ -33,9 +55,10 @@ export function Panel({
   onClose: () => void;
 }) {
   const { bottom } = useSafeAreaInsets();
-  return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
+  const registerClose = useContext(PanelHostContext);
+  useLayoutEffect(() => registerClose?.(onClose), [registerClose, onClose]);
+
+  const surface = (
       <KeyboardAvoidingView
         style={[local.overlay, compact && local.compactOverlay]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -75,10 +98,15 @@ export function Panel({
               <Feather name="x" size={20} color={color.muted} />
             </Pressable>
           </View>
-          {children}
+          <PanelHostContext.Provider value={null}>{children}</PanelHostContext.Provider>
         </View>
       </KeyboardAvoidingView>
-      </GestureHandlerRootView>
+  );
+
+  if (registerClose) return surface;
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <GestureHandlerRootView style={local.modalRoot}>{surface}</GestureHandlerRootView>
     </Modal>
   );
 }
@@ -190,6 +218,7 @@ export function Choice({
 }
 
 const local = StyleSheet.create({
+  modalRoot: { flex: 1 },
   overlay: {
     flex: 1,
     backgroundColor: '#17171770',
