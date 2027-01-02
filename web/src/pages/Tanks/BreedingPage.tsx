@@ -1560,7 +1560,7 @@ export function BreedingEditor({
           <VisualTarget
             tanks={data.availableTanks}
             options={fryTargets ?? locations(data.availableTanks)}
-            occupancy={[...data.stocks, ...pairOccupancy(data.pairs), ...fryOccupancy(data.openBatches)]}
+            occupancy={[...data.stocks, ...pairOccupancy(data.pairs), ...fryOccupancy(data.openBatches, { includeEggs: mode === 'spawn' })]}
             initiallyOpen={!pairFields}
             stepByStep
             value={String(form.watch('tankId') || '')}
