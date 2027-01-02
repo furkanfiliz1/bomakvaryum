@@ -20,11 +20,14 @@ import type { Purchase } from '../../../src/v2/types/purchase';
 import {
   buildCartSale,
   cartTotals,
+  cartReserved,
   cartStockAvailable,
   makeCartLine,
   lineProblem,
   emptyCart,
   restoreCart,
+  saleRejected,
+  type CartLine,
   type SaleCartDraft,
 } from '../../../src/v2/utils/saleCart';
 import {
@@ -33,7 +36,7 @@ import {
   displayDate,
   type CalendarValue,
 } from '../../../src/v2/utils/reportPeriod';
-import { locationName } from '../../../src/v2/utils/partitions';
+import { gradeLabel, locationName, saleAmounts } from '../../../src/v2/utils/partitions';
 import {
   amountTone,
   Button,
@@ -51,6 +54,7 @@ import {
 } from '../components/RecordList';
 import { periodOptions, personOptions } from './financeList';
 import { usePilot } from './session';
+import { saleSuggestions, suggestedSalePrice } from '../../../src/v2/utils/saleSuggestions';
 
 const recentFirst = <T extends { date: CalendarValue }>(rows: T[]) =>
   [...rows].sort((a, b) =>
@@ -113,6 +117,16 @@ export function SalesList({ initialStock }: { initialStock?: string }) {
     (r) => r.saleId,
     (r) => r.collectedAmount,
   );
+  const lockReason = (sale: Sale) =>
+    !d.payments.ready
+      ? 'Tahsilat durumu yükleniyor.'
+      : paid.has(sale.id || '')
+        ? 'Tahsilat var'
+        : !sale.inventoryVersion && sale.items?.some((item) => item.tankId)
+          ? 'Mutabakat gerekli'
+          : undefined;
+  const fishById = new Map(d.fish.rows.map((fish) => [fish.id, fish]));
+  const saleItems = d.sales.rows.flatMap((sale) => sale.items || []);
   const rows = recentFirst(d.sales.rows)
     .filter((sale) => sale.id)
     .map((sale): RecordRow => {
@@ -138,7 +152,12 @@ export function SalesList({ initialStock }: { initialStock?: string }) {
         search: (sale.items || [])
           .map((i) => [i.fishName, i.tankName].filter(Boolean).join(' '))
           .join(' '),
-        tags: { period: calendarMonth(sale.date), customer: sale.customerId },
+        tags: {
+          period: calendarMonth(sale.date),
+          customer: sale.customerId,
+          fish: (sale.items || []).map((item) => item.fishId),
+          category: (sale.items || []).map((item) => fishById.get(item.fishId)?.categoryId || ''),
+        },
       };
     });
   return (
@@ -166,6 +185,20 @@ export function SalesList({ initialStock }: { initialStock?: string }) {
               })),
             ),
           },
+          {
+            key: 'fish',
+            label: 'Tür',
+            options: personOptions(
+              saleItems.map((item) => ({ id: item.fishId, name: item.fishName })),
+            ),
+          },
+          {
+            key: 'category',
+            label: 'Kategori',
+            options: personOptions(
+              d.fishCategories.rows.map((category) => ({ id: category.id, name: category.name })),
+            ),
+          },
         ]}
         onAdd={() => setCartOpen(true)}
         addLabel="Satış ekle"
@@ -173,9 +206,7 @@ export function SalesList({ initialStock }: { initialStock?: string }) {
         rowActions={(id) => {
           const sale = d.sales.rows.find((row) => row.id === id);
           if (
-            !sale ||
-            !d.payments.ready ||
-            d.payments.rows.some((row) => row.saleId === id)
+            !sale || lockReason(sale)
           )
             return [];
           return [
@@ -211,8 +242,9 @@ export function SalesList({ initialStock }: { initialStock?: string }) {
           <SummaryLine label="Satış toplamı" value={money(detail.total)} />
           <Text style={styles.muted}>{displayDate(detail.date)}</Text>
           <SaleLines sale={detail} />
-          {d.payments.ready &&
-            !d.payments.rows.some((item) => item.saleId === detail.id) && (
+          {lockReason(detail) ? (
+            <Notice>{lockReason(detail)}</Notice>
+          ) : (
               <>
                 <Button
                   outline
@@ -257,9 +289,10 @@ function SaleCart({
   const [adding, setAdding] = useState(!!initialStock);
   const [stockId, setStockId] = useState(initialStock || '');
   const [targetKey, setTargetKey] = useState('');
-  const [qty, setQty] = useState('');
+  const [qty, setQty] = useState('1');
+  const [editing, setEditing] = useState<CartLine>();
   const [gift, setGift] = useState('');
-  const [price, setPrice] = useState('');
+  const [price, setPrice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [error, setError] = useState('');
@@ -281,8 +314,7 @@ function SaleCart({
       mounted = false;
     };
   }, [key]);
-  const saveDraft = (value: SaleCartDraft) => {
-    setCart(value);
+  const storeDraft = (value: SaleCartDraft) => {
     const saved = queue.current
       .catch(() => {})
       .then(() => AsyncStorage.setItem(key, JSON.stringify(value)));
@@ -291,7 +323,8 @@ function SaleCart({
   };
   const update = (value: SaleCartDraft) => {
     setError('');
-    saveDraft(value).catch(() => setError('Sepet bu cihazda saklanamadı.'));
+    setCart(value);
+    storeDraft(value).catch(() => setError('Sepet bu cihazda saklanamadı.'));
   };
   const stocks = d.current.stocks.filter((row) =>
     cartStockAvailable(row, d.current.tanks),
@@ -300,11 +333,38 @@ function SaleCart({
   const targetOptions = stockTargetOptions(stocks, d.current.tanks);
   const activeTarget = targetOptions.some((o) => o.id === targetKey) ? targetKey : '';
   const visibleStocks = activeTarget ? stocks.filter((row) => stockTargetKey(row, d.current.tanks) === activeTarget) : stocks;
-  const initialPrice = stock?.estimatedPrice;
-  useEffect(() => {
-    if (initialStock && stockId === initialStock && initialPrice != null)
-      setPrice((previous) => previous || String(initialPrice));
-  }, [initialStock, stockId, initialPrice]);
+  const fish = d.fish.rows.find((row) => row.id === stock?.fishTypeId);
+  const suggested = stock ? String(suggestedSalePrice(stock, fish)) : '';
+  const available = stock ? stock.quantity - cartReserved(cart.lines, stock.id!, editing?.id) : 0;
+  const remaining = (row: (typeof stocks)[number]) => row.quantity - cartReserved(cart.lines, row.id!);
+  const selectStock = (id: string) => {
+    setStockId(id);
+    setPrice(undefined);
+    setError('');
+  };
+  const startLine = (stockId = '', line?: CartLine) => {
+    setEditing(line);
+    setStockId(stockId);
+    setTargetKey('');
+    setQty(String(line?.quantity ?? 1));
+    setGift(line?.gift ? String(line.gift) : '');
+    setPrice(line ? String(line.unitPrice) : undefined);
+    setError('');
+    setAdding(true);
+  };
+  const lineInput = () => ({
+    quantity: parseNumber(qty, true),
+    gift: parseNumber(gift || '0', true),
+    unitPrice: parseNumber(price ?? suggested),
+  });
+  let lineTotal: number | undefined;
+  try {
+    const inputs = lineInput();
+    const total = saleAmounts(inputs.quantity, inputs.gift, inputs.unitPrice, 0).total;
+    if (Number.isFinite(total)) lineTotal = total;
+  } catch {
+    // Display the total only once the line contains valid amounts.
+  }
   const change = (
     field: 'customerId' | 'date' | 'discount' | 'notes',
     value: string,
@@ -316,20 +376,19 @@ function SaleCart({
     try {
       const tank = d.current.tanks.find((item) => item.id === stock?.tankId);
       if (!stock || !tank) throw Error('Tank ve stok grubu seçin.');
-      const line = makeCartLine(
-        stock,
-        tank,
-        {
-          quantity: parseNumber(qty, true),
-          gift: parseNumber(gift || '0', true),
-          unitPrice: parseNumber(price),
-        },
-        operationId(),
-      );
-      const lines = [...cart.lines, line];
+      if (editing) {
+        const issue = lineProblem(editing, [], stocks, d.current.tanks);
+        if (issue) throw Error(issue);
+      }
+      const line = makeCartLine(stock, tank, lineInput(), editing?.id ?? operationId());
+      const lines = editing
+        ? cart.lines.map((entry) => entry.id === editing.id ? line : entry)
+        : [...cart.lines, line];
       const issue = lineProblem(line, lines, stocks, d.current.tanks);
       if (issue) throw Error(issue);
-      await saveDraft({ ...cart, lines });
+      const next = { ...cart, lines };
+      await storeDraft(next);
+      setCart(next);
       setAdding(false);
       setError('');
     } catch (issue) {
@@ -344,29 +403,44 @@ function SaleCart({
     lock.current = true;
     setBusy(true);
     setError('');
+    const retrying = !!cart.pending;
+    let submitted = false;
     try {
-      if (!d.ready || !d.customers.ready)
-        throw Error('Stok ve müşteri kayıtlarının yüklenmesini bekleyin.');
-      const pending = cart.pending || {
-        id: operationId(),
-        data: {
-          ...buildCartSale(
-            { ...cart, discount: cart.discount.trim().replace(',', '.') },
-            d.current.stocks,
-            d.current.tanks,
-            d.customers.rows,
-          ),
-          date: cart.date,
-        },
-      };
-      await saveDraft({ ...cart, pending });
+      let pending = cart.pending;
+      if (!pending) {
+        if (!d.ready || !d.customers.ready)
+          throw Error('Stok ve müşteri kayıtlarının yüklenmesini bekleyin.');
+        const data = buildCartSale(
+          { ...cart, discount: cart.discount.trim().replace(',', '.') },
+          d.current.stocks,
+          d.current.tanks,
+          d.customers.rows,
+        );
+        pending = { id: operationId(), data: { ...data, date: data.date.toISOString() } };
+      }
+      const next = { ...cart, pending };
+      await storeDraft(next);
+      setCart(next);
+      submitted = true;
       await salesService.addSale(
         { ...pending.data, date: new Date(pending.data.date) },
         pending.id,
       );
-      await saveDraft(emptyCart());
+      const cleared = emptyCart();
+      await storeDraft(cleared);
+      setCart(cleared);
       onClose();
     } catch (issue) {
+      if (submitted && saleRejected(issue, retrying)) {
+        const editable = { ...cart, pending: undefined };
+        try {
+          await storeDraft(editable);
+          setCart(editable);
+        } catch {
+          setError('Sepet bu cihazda saklanamadı. ' + errorMessage(issue));
+          return;
+        }
+      }
       setError(errorMessage(issue));
     } finally {
       lock.current = false;
@@ -387,47 +461,52 @@ function SaleCart({
   );
   return (
     <Dialog
-      title={adding ? 'Satış kalemi ekle' : 'Satış sepeti'}
+      title={adding ? (editing ? 'Satış kalemini düzenle' : 'Satış kalemi ekle') : 'Satış sepeti'}
       onClose={adding ? () => setAdding(false) : onClose}
       busy={busy}
     >
       {!!error && <Notice warning>{error}</Notice>}
+      {(d.error || d.fish.error || d.customers.error) && (
+        <Notice warning>{d.error || d.fish.error || d.customers.error}</Notice>
+      )}
       {adding ? (
         <>
-          {!busy && <VisualTarget options={targetOptions} value={activeTarget} selectionLabel="2D plandan stok seç" initiallyOpen={!activeTarget} stepByStep onChange={(id) => {
-            setTargetKey(id);
-            if (stock && stockTargetKey(stock, d.current.tanks) !== id) {
-              setStockId('');
-              setPrice('');
-            }
-          }} />}
-          {!!activeTarget && <Button outline disabled={busy} onPress={() => setTargetKey('')}>Tüm tankları göster</Button>}
-          <Choice
-            label="Tank ve stok"
-            value={stockId}
-            options={visibleStocks.map((row) => ({
-              id: row.id!,
-              name:
-                locationName(
-                  d.current.tanks.find((item) => item.id === row.tankId),
-                  row.sectionId,
-                ) +
-                ' · ' +
-                (row.fishTypeName || 'Balık') +
-                ' · ' +
-                row.quantity +
-                ' adet',
-            }))}
-            onChange={(id) => {
-              setStockId(id);
-              const chosen = stocks.find((row) => row.id === id);
-              setPrice(
-                chosen?.estimatedPrice != null
-                  ? String(chosen.estimatedPrice)
-                  : '',
-              );
-            }}
-          />
+          {!editing && !busy && (
+            <VisualTarget
+              options={targetOptions}
+              value={activeTarget}
+              selectionLabel="2D plandan stok seç"
+              initiallyOpen={!activeTarget}
+              stepByStep
+              onChange={(id) => {
+                setTargetKey(id);
+                if (stock && stockTargetKey(stock, d.current.tanks) !== id) selectStock('');
+              }}
+            />
+          )}
+          {!editing && !!activeTarget && (
+            <Button outline disabled={busy} onPress={() => setTargetKey('')}>Tüm tankları göster</Button>
+          )}
+          {!editing && (
+            <Choice
+              label="Tank ve stok"
+              value={stockId}
+              options={visibleStocks.map((row) => ({
+                id: row.id!,
+                name: [
+                  locationName(d.current.tanks.find((item) => item.id === row.tankId), row.sectionId),
+                  row.fishTypeName || 'Balık',
+                  gradeLabel(row.grade),
+                  (row.estimated ? '≈ ' : '') + number(Math.max(0, remaining(row))) + ' adet',
+                ].filter(Boolean).join(' · '),
+              }))}
+              onChange={selectStock}
+            />
+          )}
+          {editing && <Text style={styles.label}>{editing.tankName} · {editing.fishName}</Text>}
+          {stock && (
+            <SummaryLine label="Eklenebilir" value={(stock.estimated ? '≈ ' : '') + number(Math.max(0, available)) + ' adet'} />
+          )}
           {stock?.estimated && (
             <Notice warning>Tahmini stoktan satış yapılıyor.</Notice>
           )}
@@ -435,7 +514,7 @@ function SaleCart({
             <Notice warning>Bu stok damızlık olarak işaretlenmiş.</Notice>
           )}
           <Field
-            label="Satılacak adet"
+            label="Ücretli adet"
             value={qty}
             onChangeText={setQty}
             keyboardType="number-pad"
@@ -448,64 +527,71 @@ function SaleCart({
           />
           <Field
             label="Birim fiyat"
-            value={price}
+            value={price ?? suggested}
             onChangeText={setPrice}
             keyboardType="decimal-pad"
           />
-          <Button disabled={busy} onPress={append}>
-            Sepete ekle
+          {lineTotal !== undefined && <SummaryLine label="Kalem toplamı" value={money(lineTotal)} />}
+          <Button disabled={busy || !stock || !d.fish.ready || lineTotal === undefined} onPress={append}>
+            {editing ? 'Güncelle' : 'Sepete ekle'}
           </Button>
         </>
       ) : (
         <>
           {!cart.lines.length && <Notice>Sepet boş.</Notice>}
-          {cart.lines.map((line) => (
-            <Card key={line.id}>
-              <Text style={styles.label}>
-                {line.tankName} · {line.fishName}
-              </Text>
-              <Text style={styles.muted}>
-                {line.quantity} adet + {line.gift} hediye ·{' '}
-                {money(line.unitPrice)} / adet
-              </Text>
-              {!frozen && (
-                <Button
-                  outline
-                  onPress={() =>
-                    update({
-                      ...cart,
-                      lines: cart.lines.filter((entry) => entry.id !== line.id),
-                    })
-                  }
-                >
-                  Kaldır
-                </Button>
-              )}
-            </Card>
-          ))}
+          {cart.lines.map((line) => {
+            const problem = !frozen && d.ready ? lineProblem(line, cart.lines, stocks, d.current.tanks) : '';
+            return (
+              <Card key={line.id}>
+                <Text style={styles.label}>
+                  {line.tankName} · {line.fishName}
+                </Text>
+                <Text style={styles.muted}>
+                  {line.quantity} adet + {line.gift} hediye ·{' '}
+                  {money(line.unitPrice)} / adet
+                </Text>
+                <SummaryLine label="Kalem toplamı" value={money(cartTotals([line]).subtotal)} />
+                {!!problem && <Notice warning>{problem}</Notice>}
+                {!frozen && (
+                  <>
+                    <Button outline onPress={() => startLine(line.stockId, line)}>
+                      Düzenle
+                    </Button>
+                    <Button
+                      outline
+                      onPress={() =>
+                        update({
+                          ...cart,
+                          lines: cart.lines.filter((entry) => entry.id !== line.id),
+                        })
+                      }
+                    >
+                      Kaldır
+                    </Button>
+                  </>
+                )}
+              </Card>
+            );
+          })}
           {!frozen && (
-            <Button
-              outline
-              onPress={() => {
-                setStockId('');
-                setTargetKey('');
-                setQty('');
-                setGift('');
-                setPrice('');
-                setError('');
-                setAdding(true);
-              }}
-            >
-              Satış kalemi ekle
-            </Button>
+            <>
+              <Button outline onPress={() => startLine()}>Satış kalemi ekle</Button>
+              {saleSuggestions(stocks, d.current.tanks, cart.lines).slice(0, 5).map((row) => (
+                <Button key={row.id} outline onPress={() => startLine(row.id!)}>
+                  {locationName(d.current.tanks.find((tank) => tank.id === row.tankId), row.sectionId)}
+                  {' · '}{row.fishTypeName || 'Balık'}{' · '}{row.estimated ? '≈ ' : ''}{number(row.available)} adet
+                </Button>
+              ))}
+            </>
           )}
           {!!cart.lines.length && (
             <>
-              {frozen ? (
+              {cart.pending && (
                 <Notice>
                   Bekleyen satış aynı işlem kimliğiyle yeniden denenir.
                 </Notice>
-              ) : (
+              )}
+              {!frozen && (
                 <>
                   <Choice
                     label="Müşteri"
@@ -533,8 +619,11 @@ function SaleCart({
                   />
                 </>
               )}
+              <SummaryLine label="Ücretli adet" value={number(totals.quantity)} />
+              <SummaryLine label="Stoktan çıkacak" value={number(totals.quantity + totals.gift)} />
+              <SummaryLine label="Ara toplam" value={money(totals.subtotal)} />
               <SummaryLine label="Toplam" value={money(totals.total)} />
-              <Button disabled={busy} onPress={submit}>
+              <Button disabled={busy || (!cart.pending && (!d.ready || !d.customers.ready))} onPress={submit}>
                 {busy
                   ? 'Kaydediliyor…'
                   : cart.pending

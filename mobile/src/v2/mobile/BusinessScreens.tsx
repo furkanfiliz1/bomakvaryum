@@ -5,6 +5,7 @@ import { VisualTarget } from './VisualTarget';
 import { confirmAction } from './confirm';
 import { Intake, FryHistory } from './FryExtras';
 import { cartStockAvailable, makeCartLine } from '../utils/saleCart';
+import { suggestedSalePrice } from '../utils/saleSuggestions';
 import { resolveSection, portion } from '../utils/partitions';
 import React, { useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, Text, View, TouchableOpacity, TextInput } from 'react-native';
@@ -1479,6 +1480,7 @@ export function SaleEdit({
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
+    setError('');
     try {
       if (!sale.id) throw Error('Satış bulunamadı.');
       if (remove) {
@@ -1489,7 +1491,7 @@ export function SaleEdit({
           throw Error('Tarih, müşteri ve kalem gerekli.');
         const lines = items.map(({ qtyText, giftText, priceText, ...i }) => {
           const quantity = parseNumber(qtyText, true),
-            gift = parseNumber(giftText, true),
+            gift = parseNumber(giftText || '0', true),
             unitPrice = parseNumber(priceText);
           return {
             ...i,
@@ -1501,7 +1503,7 @@ export function SaleEdit({
         });
         const subtotal =
             Math.round(lines.reduce((n, i) => n + i.total, 0) * 100) / 100,
-          disc = parseNumber(discount);
+          disc = parseNumber(discount || '0');
         if (disc > subtotal) throw Error('İndirim toplamı aşamaz.');
         await salesService.updateSale(sale.id, {
           customerId: c.id,
@@ -1533,7 +1535,7 @@ export function SaleEdit({
         onChange={setCustomer}
       />
       <Field label="Satış tarihi" value={date} onChangeText={setDate} />
-      {d.ready && !items.some(i => i.legacyStock) && (
+      {d.ready && d.fish.ready && !sale.items?.some(i => i.legacyStock) && (
         <>
         <VisualTarget options={stockOptions} value={activeTarget} onChange={setStockTarget} selectionLabel="2D plandan stok seç" initiallyOpen={!activeTarget} stepByStep />
         {!!activeTarget && <Btn label="Tüm tankları göster" alt onPress={() => setStockTarget('')} />}
@@ -1557,7 +1559,7 @@ export function SaleEdit({
           onChange={id => {
             try {
               const s = d.current.stocks.find(x => x.id === id)!;
-              const price = Number(s.estimatedPrice || 0);
+              const price = suggestedSalePrice(s, d.fish.rows.find(f => f.id === s.fishTypeId));
               const {
                 id: lineId,
                 estimated,
