@@ -569,7 +569,6 @@ export function SpawnForm({
       {eggSite === 'tile' && (
         <>
           <VisualTarget
-            includeEggs
             options={options}
             value={target}
             onChange={setTarget}
