@@ -6,7 +6,7 @@ import {
 } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Choice } from '../../components/choice';
+import { Choice, PanelHost } from '../../components/choice';
 import {
   Button,
   color,
@@ -77,7 +77,7 @@ export default function PlacementScreen() {
     const tankById = new Map(data.tanks.map(tank => [tank.id, tank]));
     const rows = [
       ...data.stocks,
-      ...fryOccupancy(data.batches),
+      ...fryOccupancy(data.batches, { includeEggs: true }),
       ...pairOccupancy(data.pairs),
     ];
     const byRack = new Map<string, typeof data.tanks>();
@@ -197,6 +197,7 @@ export default function PlacementScreen() {
     setDetailOpen(inspect);
   }
   function viewerEvent(event: ViewerEvent) {
+    if (!focused || detailOpen) return;
     if (event.kind === 'tank') openTank(event.id, event.section, event.inspect);
     if (event.kind === 'room') {
       const nextRoom = plan?.rooms.find(
@@ -391,20 +392,22 @@ export default function PlacementScreen() {
           </View>
         )}
         {focused && detailOpen && tank && (
-          <DataProvider>
-            <PlacementTank
-              tankId={tank.id}
-              section={part?.id}
-              onSectionChange={setPart}
-              onClose={() => setDetailOpen(false)}
-              onSell={id =>
-                openOperation({
-                  pathname: '/records',
-                  params: { screen: 'sales', stock: id },
-                })
-              }
-            />
-          </DataProvider>
+          <PanelHost onClose={() => setDetailOpen(false)}>
+            <DataProvider>
+              <PlacementTank
+                tankId={tank.id}
+                section={part?.id}
+                onSectionChange={setPart}
+                onClose={() => setDetailOpen(false)}
+                onSell={id =>
+                  openOperation({
+                    pathname: '/records',
+                    params: { screen: 'sales', stock: id },
+                  })
+                }
+              />
+            </DataProvider>
+          </PanelHost>
         )}
       </View>
     </ScrollView>

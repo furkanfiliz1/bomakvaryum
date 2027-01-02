@@ -1006,7 +1006,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
       {intakeOpen && (
         <UnassignedFryDialog
           tanks={data.availableTanks}
-          occupancy={[...data.stocks, ...pairOccupancy(data.pairs), ...fryOccupancy(data.openBatches)]}
+          occupancy={[...data.stocks, ...pairOccupancy(data.pairs), ...fryOccupancy(data.openBatches, { includeEggs: true })]}
           tankOptions={fryTankOptions(data.availableTanks, data.stocks, data.pairs, data.openBatches)}
           fishes={data.fishes}
           close={() => setIntakeOpen(false)}
@@ -1560,7 +1560,7 @@ export function BreedingEditor({
           <VisualTarget
             tanks={data.availableTanks}
             options={fryTargets ?? locations(data.availableTanks)}
-            occupancy={[...data.stocks, ...pairOccupancy(data.pairs), ...fryOccupancy(data.openBatches)]}
+            occupancy={[...data.stocks, ...pairOccupancy(data.pairs), ...fryOccupancy(data.openBatches, { includeEggs: true })]}
             initiallyOpen={!pairFields}
             stepByStep
             value={String(form.watch('tankId') || '')}

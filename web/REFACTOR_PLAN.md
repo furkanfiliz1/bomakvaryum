@@ -547,3 +547,8 @@ Web ve mobil Yavru Takibi işlem menüsünden, Çıkmadı nedeniyle kapanmış k
 - Tedarikçilerde açık borç ve ödenen tutar, ödeme kimliğinin bağlı olduğu alış üzerinden hesaplanır. Tedarikçi detayından süzülmüş alışlar veya ödeme geçmişi açılır. Web tek seferlik alış/ödeme okumasını, Expo mevcut snapshot sağlayıcısını kullanır.
 - Hatalı alış ödemesinin geri alınması yalnız özgün bağlı kasa hareketi doğrulanırsa yapılır. Aynı işlemde tek ters kasa girişi oluşur, alışın ödeme revizyonu artar ve ödeme borç hesabından çıkar. Aynı kimlikle tekrar, ikinci ödeme veya düzeltme oluşturmaz. Önceki stok ve nakit hareketleri yeniden yazılmaz.
 - Sentetik kabul akışı 100 × 20 TL, 80 adede düzenleme, iptal, 800 TL kısmi ödeme ve ters kayıt doğrulamalarını içerir. Müşteri kısmi tahsilat senaryosu aynı finans testinde çalışır. Balık dışı stok ve gerçek mal iadesi için ayrı ürün ve muhasebe akışı kararı gerekir.
+
+## Yavru al · Fayans hedefi
+
+- Web ve mobil yavru formlarının 2D hedef seçicisinde açık yumurta partisi yalnız bulunduğu bölümde dolu görünür. Hedef seçilebilir kalır. Kapalı parti doluluk oluşturmaz.
+- Expo Yerleşim akvaryum detayı ve alt işlem formları aynı native modal sunumunu kullanır. Cihaz kabulünde kayıt sonrası oda değiştirip yeni tank detayını aç.

@@ -31,7 +31,7 @@ export function VisualTarget(props: TargetProps) {
       occupancy={[
         ...d.current.stocks,
         ...pairOccupancy(d.pairs.rows),
-        ...fryOccupancy(d.batches.rows),
+        ...fryOccupancy(d.batches.rows, { includeEggs: true }),
       ]}
     />
   );

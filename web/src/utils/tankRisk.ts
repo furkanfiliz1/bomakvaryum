@@ -111,9 +111,9 @@ export function tankRisk(geometry: TankGeometry | undefined, stocks: TankStock[]
 }
 
 // Fry stays outside sale stock until release, but still occupies the tank.
-export function fryOccupancy(batches: FryBatch[]): TankStock[] {
+export function fryOccupancy(batches: FryBatch[], { includeEggs = false } = {}): TankStock[] {
   return batches
-    .filter((b) => b.stage !== 'closed' && b.freeSwimmingOn && b.tankId)
+    .filter((b) => b.stage !== 'closed' && b.tankId && (b.freeSwimmingOn || (includeEggs && b.stage === 'eggs')))
     .map((b) => ({
       id: 'fry:' + b.id,
       tankId: b.tankId!,
@@ -123,7 +123,7 @@ export function fryOccupancy(batches: FryBatch[]): TankStock[] {
       grade: 'Yavru',
       quantity: b.quantity ?? 0,
       estimated: b.countKind === 'estimated',
-      unknown: b.countKind === 'unknown' || b.quantity == null,
+      unknown: (includeEggs && b.stage === 'eggs') || b.countKind === 'unknown' || b.quantity == null,
       unitCost: 0,
     }));
 }
