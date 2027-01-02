@@ -185,7 +185,7 @@ export function SpawnForm({
                   occupancy={[
                     ...data.stocks,
                     ...pairOccupancy(data.pairs),
-                    ...fryOccupancy(data.batches),
+                    ...fryOccupancy(data.batches, { includeEggs: true }),
                   ]}
                   stepByStep
                 />
